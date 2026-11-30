@@ -109,7 +109,3 @@ memoria/
 ## Data & Privacy
 
 Memoria operates entirely client-side with no backend servers, user accounts, or telemetry. All notes, images, and attachments remain inside your browser's IndexedDB storage. Use **Export / Save As** regularly to create portable backups.
-
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
