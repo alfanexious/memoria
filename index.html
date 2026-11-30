@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
+    />
+    <script>
+      try {
+        var raw = localStorage.getItem('memoria_settings_v1');
+        var parsed = raw ? JSON.parse(raw) : null;
+        var theme = parsed && parsed.theme;
+        if (theme === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = 'dark';
+          document.documentElement.classList.add('dark');
+        } else if (theme === 'light' || theme === 'warm') {
+          document.querySelector('meta[name="color-scheme"]').content = 'light';
+          if (theme === 'warm') document.documentElement.classList.add('warm');
+        } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
+    <title>Memoria</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
