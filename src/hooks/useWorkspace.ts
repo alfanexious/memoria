@@ -5,14 +5,57 @@ import {
   deletePageFromDb,
   getAllAssets,
   getAllFolders,
+  getAllVersions,
   putAsset,
   putFolder,
   putPage,
+  putVersion,
 } from '../db/memoriaDb.ts';
 import { runInitialMigration } from '../db/migrateLegacy.ts';
-import type { Block, Folder, Page, SortConfig, StoredAsset } from '../types/memoria.ts';
+import {
+  buildFolderPath,
+  createFolderOnBackend,
+  listenWorkspaceChanges,
+  readWorkspaceFromBackend,
+  renameItemOnBackend,
+  restoreItemOnBackend,
+  syncNoteToBackend,
+  trashItemOnBackend,
+} from '../services/backend.ts';
+import type {
+  Block,
+  Folder,
+  Page,
+  PageVersion,
+  SortConfig,
+  StoredAsset,
+  TabSession,
+} from '../types/memoria.ts';
 import { readFileAsAsset } from '../utils/assetHelpers.ts';
 import type { MemoriaBackup } from '../utils/exporters.ts';
+
+const TABS_STORAGE_KEY = 'memoria_tabs_v2';
+
+interface WorkspaceSnapshot {
+  pages: Page[];
+  folders: Folder[];
+  tabs: TabSession;
+}
+
+function loadTabSession(): TabSession {
+  try {
+    const raw = localStorage.getItem(TABS_STORAGE_KEY);
+    if (!raw) return { openTabIds: [], activeTabId: 'home', closedTabIds: [] };
+    const parsed = JSON.parse(raw) as Partial<TabSession>;
+    return {
+      openTabIds: Array.isArray(parsed.openTabIds) ? parsed.openTabIds : [],
+      activeTabId: typeof parsed.activeTabId === 'string' ? parsed.activeTabId : 'home',
+      closedTabIds: Array.isArray(parsed.closedTabIds) ? parsed.closedTabIds : [],
+    };
+  } catch {
+    return { openTabIds: [], activeTabId: 'home', closedTabIds: [] };
+  }
+}
 
 export function sortPages(pages: Page[], sort: SortConfig): Page[] {
   return [...pages].sort((a, b) => {
@@ -39,50 +82,147 @@ export function useWorkspace(sort: SortConfig) {
   const [pages, setPages] = useState<Page[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [assetsById, setAssetsById] = useState<Record<string, StoredAsset>>({});
-  const [selectedPageId, setSelectedPageId] = useState<string | null>(null);
+  const [versions, setVersions] = useState<PageVersion[]>([]);
+  const [tabs, setTabs] = useState<TabSession>(() => loadTabSession());
   const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
+
+  // Unified document + filesystem undo/redo stack
   const [history, setHistory] = useState<{
-    past: Record<string, Page[]>;
-    future: Record<string, Page[]>;
-  }>({ past: {}, future: {} });
-  const lastPushRef = useRef<{ pageId: string; time: number; blockCount: number } | null>(null);
+    past: WorkspaceSnapshot[];
+    future: WorkspaceSnapshot[];
+  }>({ past: [], future: [] });
+
+  const stateRef = useRef({ pages, folders, tabs });
+  stateRef.current = { pages, folders, tabs };
+  const lastCoalesceRef = useRef<{ pageId: string; time: number; blockCount: number } | null>(null);
 
   useEffect(() => {
-    let active = true;
-    (async () => {
-      const [loadedPages, loadedFolders, loadedAssets] = await Promise.all([
+    try {
+      localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(tabs));
+    } catch {
+      // ignore
+    }
+  }, [tabs]);
+
+  const loadAll = useCallback(async () => {
+    const [loadedPages, loadedFolders, loadedAssets, loadedVersions, backendWs] =
+      await Promise.all([
         runInitialMigration(),
         getAllFolders(),
         getAllAssets(),
+        getAllVersions(),
+        readWorkspaceFromBackend(),
       ]);
-      if (!active) return;
 
-      const assetMap: Record<string, StoredAsset> = {};
-      for (const a of loadedAssets) {
-        assetMap[a.id] = a;
+    const mergedPages = [...loadedPages];
+    const mergedFolders = [...loadedFolders];
+
+    if (backendWs) {
+      // Sync external folders and notes from disk when running in Tauri
+      const folderByPath = new Map<string, Folder>();
+      for (const f of mergedFolders) {
+        folderByPath.set(buildFolderPath(f.id, mergedFolders), f);
       }
-      setPages(loadedPages);
-      setFolders(loadedFolders);
-      setAssetsById(assetMap);
+      for (const bf of backendWs.folders) {
+        if (!folderByPath.has(bf.path)) {
+          const parent = bf.parentPath ? folderByPath.get(bf.parentPath) : undefined;
+          const created: Folder = {
+            id: crypto.randomUUID(),
+            name: bf.name,
+            parentId: parent?.id ?? null,
+            createdAt: new Date().toISOString(),
+          };
+          mergedFolders.push(created);
+          folderByPath.set(bf.path, created);
+          void putFolder(created);
+        }
+      }
+      const pageById = new Map(mergedPages.map((p) => [p.id, p]));
+      for (const bn of backendWs.notes) {
+        const existing = pageById.get(bn.id);
+        const folderId = bn.folderPath ? (folderByPath.get(bn.folderPath)?.id ?? null) : null;
+        if (!existing) {
+          let blocks: Block[] = [];
+          try {
+            blocks = JSON.parse(bn.blocksJson);
+          } catch {
+            blocks = [];
+          }
+          if (!Array.isArray(blocks) || blocks.length === 0) {
+            blocks = bn.markdown
+              .split(/\r?\n/)
+              .map((line) => ({ id: crypto.randomUUID(), type: 'paragraph' as const, content: line }));
+          }
+          const created: Page = {
+            id: bn.id,
+            title: bn.title,
+            folderId,
+            blocks,
+            isPinned: bn.isPinned,
+            isArchived: false,
+            fontFamily: bn.fontFamily ?? undefined,
+            createdAt: bn.createdAt || new Date().toISOString(),
+            updatedAt: bn.updatedAt || new Date().toISOString(),
+          };
+          mergedPages.push(created);
+          void putPage(created);
+        }
+      }
+    }
 
-      const firstActive = sortPages(
-        loadedPages.filter((p) => !p.isArchived),
-        sort
-      )[0];
-      setSelectedPageId(firstActive?.id ?? null);
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-    // Boot once on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const assetMap: Record<string, StoredAsset> = {};
+    for (const a of loadedAssets) assetMap[a.id] = a;
+
+    setPages(mergedPages);
+    setFolders(mergedFolders);
+    setAssetsById(assetMap);
+    setVersions(loadedVersions);
+
+    // Filter out tabs pointing to missing/archived pages
+    const activeIds = new Set(mergedPages.filter((p) => !p.isArchived).map((p) => p.id));
+    setTabs((prev) => {
+      const validOpen = prev.openTabIds.filter((id) => activeIds.has(id));
+      const nextActive =
+        prev.activeTabId === 'home' || activeIds.has(prev.activeTabId)
+          ? prev.activeTabId
+          : validOpen[0] ?? 'home';
+      return { ...prev, openTabIds: validOpen, activeTabId: nextActive };
+    });
+
+    if (navigator.storage?.persist) { void navigator.storage.persist(); }
+    setLoading(false);
   }, []);
 
-  const persistPage = useCallback((page: Page) => {
+  useEffect(() => {
+    void loadAll();
+    let unlisten = () => {};
+    void listenWorkspaceChanges(() => {
+      void loadAll();
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten();
+  }, [loadAll]);
+
+  const pushSnapshot = useCallback((snapshot?: WorkspaceSnapshot) => {
+    const snap = snapshot ?? {
+      pages: stateRef.current.pages,
+      folders: stateRef.current.folders,
+      tabs: stateRef.current.tabs,
+    };
+    setHistory((h) => ({
+      past: [...h.past.slice(-59), snap],
+      future: [],
+    }));
+  }, []);
+
+  const persistPage = useCallback((page: Page, currentFolders: Folder[]) => {
     setSaveStatus('saving');
-    void putPage(page).then(() => setSaveStatus('saved'));
+    void Promise.all([
+      putPage(page),
+      syncNoteToBackend(page, currentFolders),
+    ]).then(() => setSaveStatus('saved'));
   }, []);
 
   const activePages = useMemo(
@@ -95,199 +235,239 @@ export function useWorkspace(sort: SortConfig) {
     [pages, sort]
   );
 
-  const selectedPage = useMemo(
-    () => pages.find((p) => p.id === selectedPageId) ?? null,
-    [pages, selectedPageId]
+  const openTabs = useMemo(
+    () =>
+      tabs.openTabIds
+        .map((id) => pages.find((p) => p.id === id && !p.isArchived))
+        .filter((p): p is Page => Boolean(p)),
+    [pages, tabs.openTabIds]
   );
+
+  const selectedPage = useMemo(
+    () =>
+      tabs.activeTabId === 'home'
+        ? null
+        : pages.find((p) => p.id === tabs.activeTabId && !p.isArchived) ?? null,
+    [pages, tabs.activeTabId]
+  );
+
+  const openPageInTab = useCallback((pageId: string) => {
+    setTabs((prev) => ({
+      ...prev,
+      openTabIds: prev.openTabIds.includes(pageId)
+        ? prev.openTabIds
+        : [...prev.openTabIds, pageId],
+      activeTabId: pageId,
+    }));
+  }, []);
+
+  const switchTab = useCallback((tabId: 'home' | string) => {
+    setTabs((prev) => ({ ...prev, activeTabId: tabId }));
+  }, []);
+
+  const closeTab = useCallback((pageId: string) => {
+    setTabs((prev) => {
+      const idx = prev.openTabIds.indexOf(pageId);
+      if (idx === -1) return prev;
+      const nextOpen = prev.openTabIds.filter((id) => id !== pageId);
+      let nextActive = prev.activeTabId;
+      if (prev.activeTabId === pageId) {
+        nextActive = nextOpen[idx] ?? nextOpen[idx - 1] ?? 'home';
+      }
+      return {
+        openTabIds: nextOpen,
+        activeTabId: nextActive,
+        closedTabIds: [...prev.closedTabIds.slice(-19), pageId],
+      };
+    });
+  }, []);
+
+  const reopenClosedTab = useCallback(() => {
+    setTabs((prev) => {
+      const activeIds = new Set(stateRef.current.pages.filter((p) => !p.isArchived).map((p) => p.id));
+      const candidate = [...prev.closedTabIds].reverse().find((id) => activeIds.has(id));
+      if (!candidate) return prev;
+      return {
+        openTabIds: prev.openTabIds.includes(candidate)
+          ? prev.openTabIds
+          : [...prev.openTabIds, candidate],
+        activeTabId: candidate,
+        closedTabIds: prev.closedTabIds.filter((id) => id !== candidate),
+      };
+    });
+  }, []);
 
   const createPage = useCallback(
     (folderId: string | null = null) => {
+      pushSnapshot();
       const now = new Date().toISOString();
-      const firstBlock: Block = {
-        id: crypto.randomUUID(),
-        type: 'paragraph',
-        content: '',
-      };
       const newPage: Page = {
         id: crypto.randomUUID(),
         title: '',
         folderId,
-        blocks: [firstBlock],
+        blocks: [{ id: crypto.randomUUID(), type: 'paragraph', content: '' }],
         isPinned: false,
         isArchived: false,
         createdAt: now,
         updatedAt: now,
       };
       setPages((prev) => [newPage, ...prev]);
-      setSelectedPageId(newPage.id);
-      persistPage(newPage);
+      setTabs((prev) => ({
+        ...prev,
+        openTabIds: [...prev.openTabIds, newPage.id],
+        activeTabId: newPage.id,
+      }));
+      persistPage(newPage, stateRef.current.folders);
       return newPage;
     },
-    [persistPage]
+    [persistPage, pushSnapshot]
   );
 
   const updatePage = useCallback(
-    (id: string, updater: Partial<Page> | ((prev: Page) => Page)) => {
+    (
+      id: string,
+      updater: Partial<Page> | ((prev: Page) => Page),
+      options?: { forceSnapshot?: boolean }
+    ) => {
       const nowMs = Date.now();
       const now = new Date(nowMs).toISOString();
-      setPages((prev) =>
-        prev.map((page) => {
-          if (page.id !== id) return page;
-          const next =
-            typeof updater === 'function'
-              ? { ...updater(page), updatedAt: now }
-              : { ...page, ...updater, updatedAt: now };
+      const prevPages = stateRef.current.pages;
+      const target = prevPages.find((p) => p.id === id);
+      if (!target) return;
 
-          const last = lastPushRef.current;
-          const coalesce =
-            last &&
-            last.pageId === id &&
-            nowMs - last.time < 400 &&
-            last.blockCount === next.blocks.length &&
-            page.blocks.length === next.blocks.length;
+      const nextPage =
+        typeof updater === 'function'
+          ? { ...updater(target), updatedAt: now }
+          : { ...target, ...updater, updatedAt: now };
 
-          if (!coalesce) {
-            setHistory((h) => ({
-              past: { ...h.past, [id]: [...(h.past[id] || []).slice(-49), page] },
-              future: { ...h.future, [id]: [] },
-            }));
-          } else {
-            setHistory((h) => ({ ...h, future: { ...h.future, [id]: [] } }));
-          }
-          lastPushRef.current = { pageId: id, time: nowMs, blockCount: next.blocks.length };
+      const last = lastCoalesceRef.current;
+      const structuralChange =
+        options?.forceSnapshot ||
+        target.blocks.length !== nextPage.blocks.length ||
+        target.folderId !== nextPage.folderId;
 
-          persistPage(next);
-          return next;
-        })
-      );
+      const coalesce =
+        !structuralChange &&
+        last &&
+        last.pageId === id &&
+        nowMs - last.time < 450 &&
+        last.blockCount === nextPage.blocks.length;
+
+      if (!coalesce) {
+        pushSnapshot();
+      } else {
+        setHistory((h) => ({ ...h, future: [] }));
+      }
+      lastCoalesceRef.current = {
+        pageId: id,
+        time: nowMs,
+        blockCount: nextPage.blocks.length,
+      };
+
+      setPages((prev) => prev.map((p) => (p.id === id ? nextPage : p)));
+      persistPage(nextPage, stateRef.current.folders);
     },
-    [persistPage]
-  );
-
-  const undoPage = useCallback(
-    (id: string) => {
-      const stack = history.past[id];
-      const current = pages.find((p) => p.id === id);
-      if (!stack || stack.length === 0 || !current) return;
-      const previous = stack[stack.length - 1];
-      setHistory((h) => ({
-        past: { ...h.past, [id]: stack.slice(0, -1) },
-        future: { ...h.future, [id]: [...(h.future[id] || []), current] },
-      }));
-      setPages((prev) => prev.map((p) => (p.id === id ? previous : p)));
-      persistPage(previous);
-    },
-    [history.past, pages, persistPage]
-  );
-
-  const redoPage = useCallback(
-    (id: string) => {
-      const stack = history.future[id];
-      const current = pages.find((p) => p.id === id);
-      if (!stack || stack.length === 0 || !current) return;
-      const next = stack[stack.length - 1];
-      setHistory((h) => ({
-        past: { ...h.past, [id]: [...(h.past[id] || []), current] },
-        future: { ...h.future, [id]: stack.slice(0, -1) },
-      }));
-      setPages((prev) => prev.map((p) => (p.id === id ? next : p)));
-      persistPage(next);
-    },
-    [history.future, pages, persistPage]
-  );
-
-  const canUndo = Boolean(selectedPageId && (history.past[selectedPageId]?.length ?? 0) > 0);
-  const canRedo = Boolean(selectedPageId && (history.future[selectedPageId]?.length ?? 0) > 0);
-
-  const togglePin = useCallback(
-    (id: string) => {
-      updatePage(id, (p) => ({ ...p, isPinned: !p.isPinned }));
-    },
-    [updatePage]
+    [persistPage, pushSnapshot]
   );
 
   const moveToTrash = useCallback(
     (id: string) => {
-      updatePage(id, { isArchived: true, isPinned: false });
-      if (selectedPageId === id) {
-        const next = activePages.find((p) => p.id !== id);
-        setSelectedPageId(next?.id ?? null);
-      }
+      pushSnapshot();
+      const now = new Date().toISOString();
+      setPages((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p;
+          const next = { ...p, isArchived: true, isPinned: false, updatedAt: now };
+          void putPage(next);
+          return next;
+        })
+      );
+      setTabs((prev) => {
+        const nextOpen = prev.openTabIds.filter((tid) => tid !== id);
+        return {
+          ...prev,
+          openTabIds: nextOpen,
+          activeTabId: prev.activeTabId === id ? nextOpen[0] ?? 'home' : prev.activeTabId,
+        };
+      });
+      void trashItemOnBackend(id);
     },
-    [activePages, selectedPageId, updatePage]
+    [pushSnapshot]
   );
 
   const restorePage = useCallback(
     (id: string) => {
-      updatePage(id, { isArchived: false });
+      pushSnapshot();
+      const now = new Date().toISOString();
+      setPages((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p;
+          const next = { ...p, isArchived: false, updatedAt: now };
+          persistPage(next, stateRef.current.folders);
+          return next;
+        })
+      );
+      void restoreItemOnBackend(id);
     },
-    [updatePage]
+    [persistPage, pushSnapshot]
   );
 
-  const deletePagePermanently = useCallback(
-    (id: string) => {
-      setPages((prev) => prev.filter((p) => p.id !== id));
-      if (selectedPageId === id) {
-        setSelectedPageId(null);
-      }
-      void deletePageFromDb(id);
-    },
-    [selectedPageId]
-  );
+  const deletePagePermanently = useCallback((id: string) => {
+    setPages((prev) => prev.filter((p) => p.id !== id));
+    void deletePageFromDb(id);
+  }, []);
 
   const emptyTrash = useCallback(async () => {
-    const trashIds = pages.filter((p) => p.isArchived).map((p) => p.id);
+    const ids = stateRef.current.pages.filter((p) => p.isArchived).map((p) => p.id);
     setPages((prev) => prev.filter((p) => !p.isArchived));
-    if (selectedPageId && trashIds.includes(selectedPageId)) {
-      setSelectedPageId(null);
-    }
-    await Promise.all(trashIds.map((id) => deletePageFromDb(id)));
-  }, [pages, selectedPageId]);
+    await Promise.all(ids.map((id) => deletePageFromDb(id)));
+  }, []);
 
   const createFolder = useCallback(
     (name: string, parentId: string | null = null) => {
+      pushSnapshot();
       const folder: Folder = {
         id: crypto.randomUUID(),
         name: name.trim() || 'Untitled Folder',
         parentId,
-        isExpanded: true,
         createdAt: new Date().toISOString(),
       };
-      setFolders((prev) => [...prev, folder]);
+      const nextFolders = [...stateRef.current.folders, folder];
+      setFolders(nextFolders);
       void putFolder(folder);
+      void createFolderOnBackend(buildFolderPath(folder.id, nextFolders));
       return folder;
     },
-    []
+    [pushSnapshot]
   );
 
-  const renameFolder = useCallback((id: string, name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setFolders((prev) =>
-      prev.map((f) => {
-        if (f.id !== id) return f;
-        const next = { ...f, name: trimmed };
-        void putFolder(next);
-        return next;
-      })
-    );
-  }, []);
-
-  const toggleFolderExpand = useCallback((id: string) => {
-    setFolders((prev) =>
-      prev.map((f) => {
-        if (f.id !== id) return f;
-        const next = { ...f, isExpanded: !f.isExpanded };
-        void putFolder(next);
-        return next;
-      })
-    );
-  }, []);
+  const renameFolder = useCallback(
+    (id: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      pushSnapshot();
+      const oldPath = buildFolderPath(id, stateRef.current.folders);
+      const nextFolders = stateRef.current.folders.map((f) =>
+        f.id === id ? { ...f, name: trimmed } : f
+      );
+      const newPath = buildFolderPath(id, nextFolders);
+      setFolders(nextFolders);
+      const updated = nextFolders.find((f) => f.id === id);
+      if (updated) void putFolder(updated);
+      if (oldPath && newPath && oldPath !== newPath) {
+        void renameItemOnBackend(oldPath, newPath);
+      }
+    },
+    [pushSnapshot]
+  );
 
   const deleteFolder = useCallback(
     (id: string) => {
-      const target = folders.find((f) => f.id === id);
+      pushSnapshot();
+      const oldPath = buildFolderPath(id, stateRef.current.folders);
+      const target = stateRef.current.folders.find((f) => f.id === id);
       const nextParent = target?.parentId ?? null;
+
       setFolders((prev) =>
         prev
           .filter((f) => f.id !== id)
@@ -307,8 +487,93 @@ export function useWorkspace(sort: SortConfig) {
         })
       );
       void deleteFolderFromDb(id);
+      if (oldPath) void trashItemOnBackend(id, oldPath);
     },
-    [folders]
+    [pushSnapshot]
+  );
+
+  const undo = useCallback(() => {
+    setHistory((h) => {
+      if (h.past.length === 0) return h;
+      const previous = h.past[h.past.length - 1];
+      const current: WorkspaceSnapshot = {
+        pages: stateRef.current.pages,
+        folders: stateRef.current.folders,
+        tabs: stateRef.current.tabs,
+      };
+      // Sync restored pages/folders to IndexedDB and Rust backend
+      for (const p of previous.pages) {
+        void putPage(p);
+        if (!p.isArchived) void syncNoteToBackend(p, previous.folders);
+        else void trashItemOnBackend(p.id);
+      }
+      for (const f of previous.folders) {
+        void putFolder(f);
+      }
+      setPages(previous.pages);
+      setFolders(previous.folders);
+      setTabs(previous.tabs);
+      lastCoalesceRef.current = null;
+      return {
+        past: h.past.slice(0, -1),
+        future: [...h.future, current],
+      };
+    });
+  }, []);
+
+  const redo = useCallback(() => {
+    setHistory((h) => {
+      if (h.future.length === 0) return h;
+      const next = h.future[h.future.length - 1];
+      const current: WorkspaceSnapshot = {
+        pages: stateRef.current.pages,
+        folders: stateRef.current.folders,
+        tabs: stateRef.current.tabs,
+      };
+      for (const p of next.pages) {
+        void putPage(p);
+        if (!p.isArchived) void syncNoteToBackend(p, next.folders);
+        else void trashItemOnBackend(p.id);
+      }
+      for (const f of next.folders) {
+        void putFolder(f);
+      }
+      setPages(next.pages);
+      setFolders(next.folders);
+      setTabs(next.tabs);
+      lastCoalesceRef.current = null;
+      return {
+        past: [...h.past, current],
+        future: h.future.slice(0, -1),
+      };
+    });
+  }, []);
+
+  const savePageSnapshot = useCallback((page: Page) => {
+    const version: PageVersion = {
+      id: crypto.randomUUID(),
+      pageId: page.id,
+      title: page.title || 'Untitled',
+      blocks: structuredClone(page.blocks),
+      savedAt: new Date().toISOString(),
+    };
+    setVersions((prev) => [version, ...prev]);
+    void putVersion(version);
+    return version;
+  }, []);
+
+  const restorePageVersion = useCallback(
+    (version: PageVersion) => {
+      updatePage(
+        version.pageId,
+        {
+          title: version.title,
+          blocks: structuredClone(version.blocks),
+        },
+        { forceSnapshot: true }
+      );
+    },
+    [updatePage]
   );
 
   const saveFileAsset = useCallback(async (file: File): Promise<StoredAsset> => {
@@ -330,14 +595,11 @@ export function useWorkspace(sort: SortConfig) {
       ...backup.assets.map((a) => putAsset(a)),
     ]);
     const assetMap: Record<string, StoredAsset> = {};
-    for (const a of backup.assets) {
-      assetMap[a.id] = a;
-    }
+    for (const a of backup.assets) assetMap[a.id] = a;
     setPages(backup.pages);
     setFolders(backup.folders);
     setAssetsById(assetMap);
-    const first = backup.pages.find((p) => !p.isArchived);
-    setSelectedPageId(first?.id ?? null);
+    setTabs({ openTabIds: [], activeTabId: 'home', closedTabIds: [] });
   }, []);
 
   return {
@@ -347,25 +609,30 @@ export function useWorkspace(sort: SortConfig) {
     trashedPages,
     folders,
     assetsById,
+    versions,
+    tabs,
+    openTabs,
     selectedPage,
-    selectedPageId,
-    setSelectedPageId,
     saveStatus,
-    canUndo,
-    canRedo,
-    undoPage,
-    redoPage,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
+    undo,
+    redo,
+    openPageInTab,
+    switchTab,
+    closeTab,
+    reopenClosedTab,
     createPage,
     updatePage,
-    togglePin,
     moveToTrash,
     restorePage,
     deletePagePermanently,
     emptyTrash,
     createFolder,
     renameFolder,
-    toggleFolderExpand,
     deleteFolder,
+    savePageSnapshot,
+    restorePageVersion,
     saveFileAsset,
     restoreWorkspace,
   };

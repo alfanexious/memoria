@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+src-tauri/target/
+
+# macOS
+.DS_Store
+
+# Local env / secrets
+*.local
+.env
+.env.*
+
+# Memoria runtime files
+.memoria.pid
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor dirs
+.vscode/
+.idea/

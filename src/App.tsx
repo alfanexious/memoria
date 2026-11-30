@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PanelLeftOpen, Plus } from 'lucide-react';
 import { PageEditor } from './components/Editor/PageEditor.tsx';
+import { HomeView } from './components/Home/HomeView.tsx';
 import { CommandPalette } from './components/Modals/CommandPalette.tsx';
 import { ExportModal } from './components/Modals/ExportModal.tsx';
+import { VersionHistoryModal } from './components/Modals/VersionHistoryModal.tsx';
 import { SettingsView } from './components/Settings/SettingsView.tsx';
-import { DashboardSidebar } from './components/Sidebar/DashboardSidebar.tsx';
+import { TopTabBar } from './components/Tabs/TopTabBar.tsx';
 import { Toast, type ToastMessage } from './components/Toast.tsx';
 import { useSettings } from './hooks/useSettings.ts';
 import { useWorkspace } from './hooks/useWorkspace.ts';
+import { listSystemFonts, shutdownApp } from './services/backend.ts';
 import {
   createFullBackupJson,
   downloadFile,
@@ -23,33 +25,50 @@ export default function App() {
     trashedPages,
     folders,
     assetsById,
+    versions,
+    tabs,
+    openTabs,
     selectedPage,
-    selectedPageId,
-    setSelectedPageId,
-    saveStatus,
     canUndo,
     canRedo,
-    undoPage,
-    redoPage,
+    undo,
+    redo,
+    openPageInTab,
+    switchTab,
+    closeTab,
+    reopenClosedTab,
     createPage,
     updatePage,
-    togglePin,
     moveToTrash,
     restorePage,
     deletePagePermanently,
     emptyTrash,
     createFolder,
     renameFolder,
-    toggleFolderExpand,
     deleteFolder,
+    savePageSnapshot,
+    restorePageVersion,
     saveFileAsset,
     restoreWorkspace,
   } = useWorkspace(settings.sort);
 
-  const [activeView, setActiveView] = useState<'editor' | 'settings'>('editor');
+  const [systemFonts, setSystemFonts] = useState<string[]>([
+    'Cormorant Garamond',
+    'DM Serif Display',
+    'Playfair Display',
+    'Georgia',
+    'Inter',
+    'JetBrains Mono',
+  ]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  useEffect(() => {
+    void listSystemFonts().then(setSystemFonts);
+  }, []);
 
   const showToast = useCallback((text: string) => {
     setToast({ id: crypto.randomUUID(), text });
@@ -58,14 +77,6 @@ export default function App() {
   const dismissToast = useCallback(() => {
     setToast(null);
   }, []);
-
-  const handleCreatePage = useCallback(
-    (folderId: string | null = null) => {
-      createPage(folderId);
-      setActiveView('editor');
-    },
-    [createPage]
-  );
 
   const handleExportFullBackup = () => {
     const date = new Date().toISOString().slice(0, 10);
@@ -96,141 +107,175 @@ export default function App() {
     }
   };
 
+  const handleShutdown = async () => {
+    try {
+      await shutdownApp();
+      showToast('Shutting down Memoria…');
+    } catch {
+      showToast('Could not reach dev server to shut down');
+    }
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 't' && e.shiftKey) {
         e.preventDefault();
-        updateSettings({ sidebarOpen: !settings.sidebarOpen });
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        reopenClosedTab();
+      } else if (key === 't' && !e.shiftKey) {
+        e.preventDefault();
+        createPage(null);
+      } else if (key === 'w') {
+        if (tabs.activeTabId !== 'home') {
+          e.preventDefault();
+          closeTab(tabs.activeTabId);
+        }
+      } else if (key === 'k') {
         e.preventDefault();
         setSearchOpen(true);
-      } else if (e.altKey && e.key.toLowerCase() === 'n') {
+      } else if (e.key === '[') {
         e.preventDefault();
-        handleCreatePage(null);
+        updateSettings({ leftOutlineOpen: !settings.leftOutlineOpen });
+      } else if (e.key === ']') {
+        e.preventDefault();
+        updateSettings({ rightToolbarOpen: !settings.rightToolbarOpen });
+      } else if (/^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        const n = Number(e.key);
+        if (n === 1) {
+          switchTab('home');
+        } else {
+          const tab = openTabs[n - 2];
+          if (tab) switchTab(tab.id);
+        }
+      } else if (key === 'z' && tabs.activeTabId === 'home') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (canRedo) {
+            redo();
+            showToast('Redid workspace action');
+          }
+        } else if (canUndo) {
+          undo();
+          showToast('Undid workspace action');
+        }
       }
     };
+
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCreatePage, settings.sidebarOpen, updateSettings]);
+  }, [
+    canRedo,
+    canUndo,
+    closeTab,
+    createPage,
+    openTabs,
+    redo,
+    reopenClosedTab,
+    settings.leftOutlineOpen,
+    settings.rightToolbarOpen,
+    showToast,
+    switchTab,
+    tabs.activeTabId,
+    undo,
+    updateSettings,
+  ]);
 
   if (loading) {
     return (
-      <div className="flex h-dvh w-screen items-center justify-center bg-[var(--bg-editor)] text-sm text-[var(--text-muted)]">
+      <div className="font-editorial flex h-dvh w-screen items-center justify-center bg-[var(--bg-canvas)] text-base text-[var(--text-muted)]">
         Loading Memoria…
       </div>
     );
   }
 
+  const pageVersions = selectedPage
+    ? versions
+        .filter((v) => v.pageId === selectedPage.id)
+        .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+    : [];
+
   return (
-    <div className="flex h-dvh w-screen overflow-hidden bg-[var(--bg-editor)] text-[var(--text-primary)]">
-      {settings.sidebarOpen && (
-        <DashboardSidebar
-          folders={folders}
-          activePages={activePages}
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <TopTabBar
+        openTabs={openTabs}
+        activeTabId={tabs.activeTabId}
+        theme={settings.theme}
+        onSelectTab={switchTab}
+        onCloseTab={closeTab}
+        onNewTab={() => createPage(null)}
+        onToggleTheme={() =>
+          updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+        }
+        onOpenHistory={() => setHistoryOpen(true)}
+        onOpenExport={() => setExportOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onShutdown={() => void handleShutdown()}
+      />
+
+      {tabs.activeTabId === 'home' || !selectedPage ? (
+        <HomeView
+          pages={activePages}
           trashedPages={trashedPages}
-          selectedPageId={selectedPageId}
-          activeView={activeView}
+          folders={folders}
           sort={settings.sort}
-          onSelectPage={(id) => {
-            setSelectedPageId(id);
-            setActiveView('editor');
-          }}
-          onCreatePage={handleCreatePage}
+          onOpenPage={openPageInTab}
+          onCreatePage={(folderId) => createPage(folderId)}
           onCreateFolder={createFolder}
-          onToggleFolder={toggleFolderExpand}
           onRenameFolder={renameFolder}
           onDeleteFolder={deleteFolder}
-          onMovePage={(pageId, folderId) => updatePage(pageId, { folderId })}
+          onTogglePin={(id) =>
+            updatePage(
+              id,
+              (p) => ({ ...p, isPinned: !p.isPinned }),
+              { forceSnapshot: true }
+            )
+          }
+          onMoveToTrash={(id) => {
+            moveToTrash(id);
+            showToast('Moved to Trash (Cmd/Ctrl+Z to undo)');
+          }}
           onRestorePage={restorePage}
           onDeletePagePermanently={deletePagePermanently}
           onSortChange={(sort) => updateSettings({ sort })}
           onOpenSearch={() => setSearchOpen(true)}
-          onOpenSettings={() => setActiveView('settings')}
-          onOpenExport={() => setExportOpen(true)}
-          onCollapseSidebar={() => updateSettings({ sidebarOpen: false })}
+        />
+      ) : (
+        <PageEditor
+          page={selectedPage}
+          folders={folders}
+          assetsById={assetsById}
+          systemFonts={systemFonts}
+          settings={settings}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={undo}
+          onRedo={redo}
+          onUpdatePage={(updater, opts) =>
+            updatePage(selectedPage.id, updater, opts)
+          }
+          onToggleLeftOutline={() =>
+            updateSettings({ leftOutlineOpen: !settings.leftOutlineOpen })
+          }
+          onToggleRightToolbar={() =>
+            updateSettings({ rightToolbarOpen: !settings.rightToolbarOpen })
+          }
+          onSaveAsset={saveFileAsset}
+          onOpenHistory={() => setHistoryOpen(true)}
+          onToast={showToast}
         />
       )}
-
-      <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-        {activeView === 'settings' ? (
-          <SettingsView
-            settings={settings}
-            trashedCount={trashedPages.length}
-            onUpdateSettings={updateSettings}
-            onOpenSidebar={() => updateSettings({ sidebarOpen: true })}
-            onBackToEditor={() => setActiveView('editor')}
-            onExportBackup={() => {
-              handleExportFullBackup();
-              showToast('Exported Memoria backup');
-            }}
-            onRestoreBackup={(f) => void handleRestoreBackup(f)}
-            onEmptyTrash={() => {
-              void emptyTrash().then(() => showToast('Trash emptied'));
-            }}
-          />
-        ) : selectedPage ? (
-          <PageEditor
-            page={selectedPage}
-            folders={folders}
-            assetsById={assetsById}
-            settings={settings}
-            saveStatus={saveStatus}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            onUndo={() => undoPage(selectedPage.id)}
-            onRedo={() => redoPage(selectedPage.id)}
-            onOpenSidebar={() => updateSettings({ sidebarOpen: true })}
-            onUpdatePage={(updater) => updatePage(selectedPage.id, updater)}
-            onTogglePin={() => togglePin(selectedPage.id)}
-            onMoveToTrash={() => moveToTrash(selectedPage.id)}
-            onSaveAsset={saveFileAsset}
-            onOpenExport={() => setExportOpen(true)}
-            onToast={showToast}
-          />
-        ) : (
-          <div className="flex h-full flex-col">
-            {!settings.sidebarOpen && (
-              <div className="flex h-11 items-center border-b border-[var(--border-hairline)] px-4">
-                <button
-                  type="button"
-                  onClick={() => updateSettings({ sidebarOpen: true })}
-                  aria-label="Open sidebar"
-                  className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                >
-                  <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} />
-                </button>
-              </div>
-            )}
-            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-              <h2 className="font-editorial-serif text-xl font-semibold text-[var(--text-primary)]">
-                No page selected
-              </h2>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                Pick a page from the sidebar or start a blank note.
-              </p>
-              <button
-                type="button"
-                onClick={() => handleCreatePage(null)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-              >
-                <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                New page
-              </button>
-            </div>
-          </div>
-        )}
-      </main>
 
       <CommandPalette
         open={searchOpen}
         pages={activePages}
         folders={folders}
         onClose={() => setSearchOpen(false)}
-        onSelectPage={(id) => {
-          setSelectedPageId(id);
-          setActiveView('editor');
-        }}
-        onCreatePage={() => handleCreatePage(null)}
+        onSelectPage={openPageInTab}
+        onCreatePage={() => createPage(null)}
       />
 
       <ExportModal
@@ -240,6 +285,38 @@ export default function App() {
         onExportFullBackup={handleExportFullBackup}
         onClose={() => setExportOpen(false)}
         onToast={showToast}
+      />
+
+      <SettingsView
+        open={settingsOpen}
+        settings={settings}
+        systemFonts={systemFonts}
+        trashedCount={trashedPages.length}
+        onUpdateSettings={updateSettings}
+        onExportBackup={() => {
+          handleExportFullBackup();
+          showToast('Exported Memoria backup');
+        }}
+        onRestoreBackup={(f) => void handleRestoreBackup(f)}
+        onEmptyTrash={() => {
+          void emptyTrash().then(() => showToast('Trash emptied'));
+        }}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      <VersionHistoryModal
+        open={historyOpen}
+        page={selectedPage}
+        versions={pageVersions}
+        onSaveSnapshot={(p) => {
+          savePageSnapshot(p);
+          showToast('Saved timestamped snapshot');
+        }}
+        onRestoreVersion={(v) => {
+          restorePageVersion(v);
+          showToast('Restored version snapshot');
+        }}
+        onClose={() => setHistoryOpen(false)}
       />
 
       <Toast toast={toast} onDismiss={dismissToast} />

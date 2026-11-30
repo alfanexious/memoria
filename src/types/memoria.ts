@@ -14,10 +14,13 @@ export type BlockType =
   | 'image'
   | 'file';
 
+export type TextAlign = 'left' | 'center' | 'right';
+
 export interface Block {
   id: string;
   type: BlockType;
   content: string;
+  align?: TextAlign;
   checked?: boolean;
   collapsed?: boolean;
   details?: string;
@@ -33,7 +36,6 @@ export interface Folder {
   id: string;
   name: string;
   parentId: string | null;
-  isExpanded: boolean;
   createdAt: string;
 }
 
@@ -41,15 +43,21 @@ export interface Page {
   id: string;
   title: string;
   folderId: string | null;
-  icon?: string;
-  coverColor?: string;
   blocks: Block[];
   isPinned: boolean;
   isArchived: boolean;
-  fontStyle?: 'serif' | 'sans' | 'mono';
+  fontFamily?: string;
   fullWidth?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PageVersion {
+  id: string;
+  pageId: string;
+  title: string;
+  blocks: Block[];
+  savedAt: string;
 }
 
 export interface StoredAsset {
@@ -73,15 +81,18 @@ export interface SortConfig {
   pinnedFirst: boolean;
 }
 
-export type ThemeMode = 'light' | 'warm' | 'dark';
-export type FontFamily = 'serif' | 'sans' | 'mono';
-export type FontSize = 'small' | 'normal' | 'large';
+export type ThemeMode = 'light' | 'dark';
 
 export interface AppSettings {
   theme: ThemeMode;
-  fontFamily: FontFamily;
-  fontSize: FontSize;
-  fullWidth: boolean;
-  sidebarOpen: boolean;
+  defaultFont: string;
+  leftOutlineOpen: boolean;
+  rightToolbarOpen: boolean;
   sort: SortConfig;
+}
+
+export interface TabSession {
+  openTabIds: string[];
+  activeTabId: 'home' | string;
+  closedTabIds: string[];
 }

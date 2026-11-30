@@ -34,7 +34,6 @@ export function CommandPalette({
     }
   }, [open]);
 
-  // Fallback light-dismiss for browsers without <dialog closedby>
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
@@ -70,7 +69,7 @@ export function CommandPalette({
         if (dialogRef.current) dialogRef.current.returnValue = '';
         onClose();
       }}
-      className="m-auto mt-20 w-full max-w-lg rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-editor)] p-0 text-[var(--text-primary)] shadow-xl"
+      className="font-ui m-auto mt-20 w-full max-w-lg rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0 text-[var(--text-primary)] shadow-xl"
     >
       <h1 id="cmd-palette-title" className="sr-only">
         Search Memoria
@@ -103,10 +102,10 @@ export function CommandPalette({
             dialogRef.current?.close();
             onCreatePage();
           }}
-          className="flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-          <span>New page</span>
+          <span>New note tab</span>
         </button>
 
         {matches.length === 0 ? (
@@ -122,15 +121,14 @@ export function CommandPalette({
                 onSelectPage(page.id);
                 dialogRef.current?.close();
               }}
-              className="flex h-9 w-full items-center justify-between rounded px-2.5 text-left text-sm hover:bg-[var(--bg-hover)]"
+              className="memoria-hover flex h-9 w-full items-center justify-between rounded px-2.5 text-left text-sm"
             >
               <span className="flex min-w-0 items-center gap-2">
-                {page.icon ? (
-                  <span className="text-sm">{page.icon}</span>
-                ) : (
-                  <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
-                )}
-                <span className="truncate font-medium text-[var(--text-primary)]">
+                <FileText
+                  className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                  strokeWidth={1.5}
+                />
+                <span className="font-editorial truncate text-base text-[var(--text-primary)]">
                   {page.title.trim() || 'Untitled'}
                 </span>
               </span>

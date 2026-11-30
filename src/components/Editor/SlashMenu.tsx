@@ -97,6 +97,11 @@ export function SlashMenu({ query, position, onSelect, onClose }: SlashMenuProps
   }, [q]);
 
   useEffect(() => {
+    const el = document.querySelector('[role="option"][aria-selected="true"]');
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (filtered.length === 0) {
         if (e.key === 'Escape') onClose();

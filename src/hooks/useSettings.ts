@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AppSettings, ThemeMode } from '../types/memoria.ts';
 
-const SETTINGS_KEY = 'memoria_settings_v1';
+const SETTINGS_KEY = 'memoria_settings_v2';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme:
@@ -9,10 +9,9 @@ const DEFAULT_SETTINGS: AppSettings = {
     window.matchMedia('(prefers-color-scheme: dark)').matches
       ? 'dark'
       : 'light',
-  fontFamily: 'serif',
-  fontSize: 'normal',
-  fullWidth: false,
-  sidebarOpen: true,
+  defaultFont: 'Cormorant Garamond',
+  leftOutlineOpen: true,
+  rightToolbarOpen: true,
   sort: {
     order: 'updated_desc',
     pinnedFirst: true,
@@ -43,7 +42,6 @@ function applyThemeToDom(theme: ThemeMode): void {
     meta.content = theme === 'dark' ? 'dark' : 'light';
   }
   document.documentElement.classList.toggle('dark', theme === 'dark');
-  document.documentElement.classList.toggle('warm', theme === 'warm');
 }
 
 export function useSettings() {

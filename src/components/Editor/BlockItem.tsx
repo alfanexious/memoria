@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { Block, BlockType, StoredAsset } from '../../types/memoria.ts';
 import { formatBytes, stripHtml } from '../../utils/assetHelpers.ts';
+import { findFlaggedWords, ignoreSpellWord } from '../../utils/spellcheck.ts';
 
 interface BlockItemProps {
   block: Block;
@@ -23,6 +24,7 @@ interface BlockItemProps {
   asset?: StoredAsset;
   isSelected: boolean;
   shouldFocus: boolean;
+  onFocusBlock: () => void;
   onFocused: () => void;
   onChange: (partial: Partial<Block>) => void;
   onConvertType: (type: BlockType, clearContent?: boolean, nextContent?: string) => void;
@@ -57,6 +59,7 @@ export function BlockItem({
   asset,
   isSelected,
   shouldFocus,
+  onFocusBlock,
   onFocused,
   onChange,
   onConvertType,
@@ -73,6 +76,11 @@ export function BlockItem({
   const editableRef = useRef<HTMLDivElement>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSpellWord, setActiveSpellWord] = useState<{
+    word: string;
+    suggestions: string[];
+  } | null>(null);
+  const [, setSpellTick] = useState(0);
 
   // Sync innerHTML only when block identity/type changes or when cleared externally
   useEffect(() => {
@@ -137,6 +145,11 @@ export function BlockItem({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      document.execCommand('insertText', false, '\t');
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey && block.type !== 'code') {
       const plain = editableRef.current?.textContent || '';
       if (plain.startsWith('/')) return;
@@ -181,22 +194,49 @@ export function BlockItem({
     }
   };
 
+  const alignClass =
+    block.align === 'center'
+      ? 'text-center'
+      : block.align === 'right'
+        ? 'text-right'
+        : 'text-left';
+
   const blockStyleClass = (() => {
     switch (block.type) {
       case 'h1':
-        return 'text-2xl font-bold tracking-tight mt-4 mb-1 leading-tight';
+        return `font-display text-3xl font-normal tracking-tight mt-4 mb-1 leading-tight ${alignClass}`;
       case 'h2':
-        return 'text-xl font-semibold tracking-tight mt-3 mb-1 leading-snug';
+        return `font-display text-2xl font-normal tracking-tight mt-3 mb-1 leading-snug ${alignClass}`;
       case 'h3':
-        return 'text-lg font-semibold mt-2 mb-0.5 leading-snug';
+        return `font-display text-xl font-normal mt-2 mb-0.5 leading-snug ${alignClass}`;
       case 'quote':
-        return 'border-l-[3px] border-[var(--text-muted)] pl-3.5 italic text-[var(--text-secondary)]';
+        return `border-l-[2px] border-[var(--text-muted)] pl-3.5 italic text-[var(--text-secondary)] text-[17px] leading-[1.65] ${alignClass}`;
       case 'code':
-        return 'font-editorial-mono text-[13px] leading-relaxed';
+        return 'font-mono-code text-[13px] leading-relaxed';
       default:
-        return 'text-[15.5px] leading-[1.7]';
+        return `text-[17px] leading-[1.7] ${alignClass}`;
     }
   })();
+
+  const isSpellCheckable =
+    block.type !== 'code' &&
+    block.type !== 'divider' &&
+    block.type !== 'image' &&
+    block.type !== 'file';
+  const flaggedWords = isSpellCheckable
+    ? findFlaggedWords(stripHtml(block.content))
+    : [];
+
+  const replaceFlaggedWord = (oldWord: string, replacement: string) => {
+    const escaped = oldWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`\\b${escaped}\\b`, 'g');
+    const nextHtml = block.content.replace(regex, replacement);
+    if (editableRef.current) {
+      editableRef.current.innerHTML = nextHtml;
+    }
+    onChange({ content: nextHtml });
+    setActiveSpellWord(null);
+  };
 
   const placeholder = (() => {
     switch (block.type) {
@@ -413,6 +453,7 @@ export function BlockItem({
               contentEditable
               suppressContentEditableWarning
               data-placeholder={placeholder}
+              onFocus={onFocusBlock}
               onInput={handleInput}
               onKeyDown={handleKeyDown}
               className={`whitespace-pre-wrap ${blockStyleClass}`}
@@ -428,6 +469,7 @@ export function BlockItem({
               contentEditable
               suppressContentEditableWarning
               data-placeholder={placeholder}
+              onFocus={onFocusBlock}
               onInput={handleInput}
               onKeyDown={handleKeyDown}
               className={`min-w-0 flex-1 ${blockStyleClass}`}
@@ -456,6 +498,7 @@ export function BlockItem({
                 contentEditable
                 suppressContentEditableWarning
                 data-placeholder={placeholder}
+                onFocus={onFocusBlock}
                 onInput={handleInput}
                 onKeyDown={handleKeyDown}
                 className={`min-w-0 flex-1 font-medium ${blockStyleClass}`}
@@ -486,6 +529,7 @@ export function BlockItem({
               contentEditable
               suppressContentEditableWarning
               data-placeholder={placeholder}
+              onFocus={onFocusBlock}
               onInput={handleInput}
               onKeyDown={handleKeyDown}
               className={`min-w-0 flex-1 ${blockStyleClass} ${
@@ -505,6 +549,7 @@ export function BlockItem({
               contentEditable
               suppressContentEditableWarning
               data-placeholder={placeholder}
+              onFocus={onFocusBlock}
               onInput={handleInput}
               onKeyDown={handleKeyDown}
               className={`min-w-0 flex-1 ${blockStyleClass}`}
@@ -522,6 +567,7 @@ export function BlockItem({
               contentEditable
               suppressContentEditableWarning
               data-placeholder={placeholder}
+              onFocus={onFocusBlock}
               onInput={handleInput}
               onKeyDown={handleKeyDown}
               className={`min-w-0 flex-1 ${blockStyleClass}`}
@@ -539,10 +585,65 @@ export function BlockItem({
             contentEditable
             suppressContentEditableWarning
             data-placeholder={placeholder}
+            onFocus={onFocusBlock}
             onInput={handleInput}
             onKeyDown={handleKeyDown}
             className={blockStyleClass}
           />
+        )}
+
+        {/* Inline red-dot word suggestions (hover-only) */}
+        {flaggedWords.length > 0 && (
+          <div
+            onMouseLeave={() => setActiveSpellWord(null)}
+            className="no-print font-ui relative mt-0.5 flex flex-wrap items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100"
+          >
+            {flaggedWords.map((item) => (
+              <button
+                key={item.word}
+                type="button"
+                onClick={() =>
+                  setActiveSpellWord((prev) =>
+                    prev?.word === item.word ? null : item
+                  )
+                }
+                title="Spelling suggestion"
+                className="memoria-spell-dot inline-flex items-center rounded px-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                {item.word}
+              </button>
+            ))}
+
+            {activeSpellWord && (
+              <div
+                role="dialog"
+                aria-label="Word suggestions"
+                className="absolute top-6 left-0 z-30 flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-md"
+              >
+                {activeSpellWord.suggestions.map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    onClick={() => replaceFlaggedWord(activeSpellWord.word, sug)}
+                    className="memoria-hover rounded px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]"
+                  >
+                    {sug}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    ignoreSpellWord(activeSpellWord.word);
+                    setActiveSpellWord(null);
+                    setSpellTick((t) => t + 1);
+                  }}
+                  className="rounded px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  Ignore
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>

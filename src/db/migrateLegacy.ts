@@ -31,52 +31,40 @@ export function createWelcomePage(now = new Date().toISOString()): Page {
     id: crypto.randomUUID(),
     title: 'Welcome to Memoria',
     folderId: null,
-    icon: '📓',
     blocks: [
       {
         id: crypto.randomUUID(),
         type: 'paragraph',
         content:
-          'Memoria is your calm, offline-first notebook built around clean editorial typography and modular blocks.',
-      },
-      {
-        id: crypto.randomUUID(),
-        type: 'callout',
-        content:
-          'Type <b>/</b> on an empty block for commands, or use Markdown triggers like <code># </code>, <code>[] </code>, <code>- </code>, and <code>&gt; </code>.',
+          'Memoria is a distraction-free editorial workspace with browser-style tabs, a live document outline, and a vertical formatting toolbar.',
       },
       {
         id: crypto.randomUUID(),
         type: 'h2',
-        content: 'What you can do offline',
+        content: 'Getting Started',
       },
       {
         id: crypto.randomUUID(),
         type: 'todo',
         checked: true,
-        content: 'Organize notes inside nested folders in the collapsible sidebar (Cmd/Ctrl + \\)',
+        content: 'Switch between the pinned Memoria Home tab and open note tabs (Cmd/Ctrl + 1–9)',
       },
       {
         id: crypto.randomUUID(),
         type: 'todo',
         checked: false,
-        content: 'Paste or drop images and attach PDFs/files directly into IndexedDB',
+        content: 'Toggle the Document Tab outline (Cmd/Ctrl + [) or Toolbar (Cmd/Ctrl + ])',
       },
       {
         id: crypto.randomUUID(),
         type: 'todo',
         checked: false,
-        content: 'Export any page or full workspace as Markdown, HTML, TXT, PDF, or JSON',
-      },
-      {
-        id: crypto.randomUUID(),
-        type: 'divider',
-        content: '',
+        content: 'Select all with Cmd/Ctrl + A, delete, and press Cmd/Ctrl + Z to undo cleanly',
       },
       {
         id: crypto.randomUUID(),
         type: 'quote',
-        content: 'Select any text in a block to reveal the inline formatting bar.',
+        content: 'Type / on an empty line or click the red-dotted word suggestions anytime.',
       },
     ],
     isPinned: true,

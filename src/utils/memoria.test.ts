@@ -56,10 +56,9 @@ test('pageToHtmlDocument outputs valid standalone HTML', () => {
 test('backup roundtrip preserves pages, folders, and assets', () => {
   const json = createFullBackupJson([samplePage], [], [], {
     theme: 'light',
-    fontFamily: 'serif',
-    fontSize: 'normal',
-    fullWidth: false,
-    sidebarOpen: true,
+    defaultFont: 'Cormorant Garamond',
+    leftOutlineOpen: true,
+    rightToolbarOpen: true,
     sort: { order: 'updated_desc', pinnedFirst: true },
   });
   const restored = parseFullBackupJson(json);

@@ -1,9 +1,9 @@
-import type { Folder, Page, StoredAsset } from '../types/memoria.ts';
+import type { Folder, Page, PageVersion, StoredAsset } from '../types/memoria.ts';
 
 const DB_NAME = 'memoria_db_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
-export type StoreName = 'pages' | 'folders' | 'assets';
+export type StoreName = 'pages' | 'folders' | 'assets' | 'versions';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -21,6 +21,9 @@ export function openMemoriaDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('assets')) {
         db.createObjectStore('assets', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('versions')) {
+        db.createObjectStore('versions', { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -52,10 +55,11 @@ export const getAllFolders = () => runTx<Folder[]>('folders', 'readonly', (s) =>
 export const putFolder = (folder: Folder) => runTx('folders', 'readwrite', (s) => s.put(folder));
 export const deleteFolderFromDb = (id: string) => runTx('folders', 'readwrite', (s) => s.delete(id));
 
-export const getAsset = (id: string) => runTx<StoredAsset | undefined>('assets', 'readonly', (s) => s.get(id));
 export const getAllAssets = () => runTx<StoredAsset[]>('assets', 'readonly', (s) => s.getAll());
 export const putAsset = (asset: StoredAsset) => runTx('assets', 'readwrite', (s) => s.put(asset));
-export const deleteAssetFromDb = (id: string) => runTx('assets', 'readwrite', (s) => s.delete(id));
+
+export const getAllVersions = () => runTx<PageVersion[]>('versions', 'readonly', (s) => s.getAll());
+export const putVersion = (version: PageVersion) => runTx('versions', 'readwrite', (s) => s.put(version));
 
 export async function clearStore(storeName: StoreName): Promise<void> {
   const db = await openMemoriaDb();
