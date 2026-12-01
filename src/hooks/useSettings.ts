@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS: AppSettings = {
       ? 'dark'
       : 'light',
   defaultFont: 'Cormorant Garamond',
+  pageWidth: 'normal',
   leftOutlineOpen: true,
   rightToolbarOpen: true,
   sort: {

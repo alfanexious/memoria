@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Download, Trash2, Upload, X } from 'lucide-react';
 import { getWorkspaceStats } from '../../db/memoriaDb.ts';
-import type { AppSettings, ThemeMode } from '../../types/memoria.ts';
+import type { AppSettings, PageWidth, ThemeMode } from '../../types/memoria.ts';
 import { formatBytes } from '../../utils/assetHelpers.ts';
 
 interface SettingsModalProps {
@@ -123,6 +123,36 @@ export function SettingsView({
                   }`}
               >
                 {t}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <div>
+            <div className="text-sm font-medium">Page Width</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              Reading column width inside note tabs.
+            </div>
+          </div>
+          <div className="flex gap-1.5">
+            {(
+              [
+                { id: 'normal', label: 'Normal' },
+                { id: 'bigger', label: 'Bigger' },
+                { id: 'full', label: 'Full' },
+              ] as { id: PageWidth; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onUpdateSettings({ pageWidth: opt.id })}
+                className={`rounded border px-3 py-1.5 text-xs ${settings.pageWidth === opt.id
+                    ? 'border-[var(--text-primary)] bg-[var(--bg-active)] font-medium'
+                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                  }`}
+              >
+                {opt.label}
               </button>
             ))}
           </div>

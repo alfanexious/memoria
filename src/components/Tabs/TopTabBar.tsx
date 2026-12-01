@@ -22,6 +22,7 @@ interface TopTabBarProps {
   onOpenExport: () => void;
   onOpenSettings: () => void;
   onShutdown: () => void;
+  onHeaderVisibilityChange?: (visible: boolean) => void;
 }
 
 export function TopTabBar({
@@ -35,6 +36,7 @@ export function TopTabBar({
   onOpenExport,
   onOpenSettings,
   onShutdown,
+  onHeaderVisibilityChange,
 }: TopTabBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [barHovered, setBarHovered] = useState(false);
@@ -43,6 +45,10 @@ export function TopTabBar({
 
   const isEditorMode = activeTabId !== 'home';
   const showBar = !isEditorMode || barHovered || menuOpen;
+
+  useEffect(() => {
+    onHeaderVisibilityChange?.(showBar);
+  }, [onHeaderVisibilityChange, showBar]);
 
   useEffect(() => {
     const activeEl = tabRefs.current[activeTabId];

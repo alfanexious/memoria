@@ -30,7 +30,7 @@ export function DocumentOutlinePanel({
   return (
     <aside
       aria-label="Document outline"
-      className="no-print fixed top-12 left-4 z-20 hidden max-h-[calc(100dvh-4rem)] w-56 flex-col bg-[var(--bg-canvas)] p-3.5 lg:flex"
+      className="no-print fixed top-1/2 left-4 z-20 hidden max-h-[calc(100dvh-5rem)] w-56 -translate-y-1/2 flex-col bg-[var(--bg-canvas)] p-3.5 lg:flex"
     >
       <div className="mb-3 flex items-center justify-between border-b border-[var(--border-hairline)] pb-2">
         <span className="font-editorial text-sm font-medium text-[var(--text-primary)]">

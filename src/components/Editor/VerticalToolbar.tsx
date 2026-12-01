@@ -122,7 +122,7 @@ export function VerticalToolbar({
     'memoria-hover flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
 
   return (
-    <aside className="no-print fixed top-12 right-4 z-20 hidden max-h-[calc(100dvh-4rem)] lg:flex">
+    <aside className="no-print fixed top-1/2 right-4 z-20 hidden max-h-[calc(100dvh-5rem)] -translate-y-1/2 lg:flex">
       <div
         ref={barRef}
         role="toolbar"

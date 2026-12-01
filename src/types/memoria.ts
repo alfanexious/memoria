@@ -82,10 +82,12 @@ export interface SortConfig {
 }
 
 export type ThemeMode = 'light' | 'dark';
+export type PageWidth = 'normal' | 'bigger' | 'full';
 
 export interface AppSettings {
   theme: ThemeMode;
   defaultFont: string;
+  pageWidth: PageWidth;
   leftOutlineOpen: boolean;
   rightToolbarOpen: boolean;
   sort: SortConfig;

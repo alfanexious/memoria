@@ -29,6 +29,7 @@ interface PageEditorProps {
   assetsById: Record<string, StoredAsset>;
   systemFonts: string[];
   settings: AppSettings;
+  headerVisible: boolean;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -50,6 +51,7 @@ export function PageEditor({
   assetsById,
   systemFonts,
   settings,
+  headerVisible,
   canUndo,
   canRedo,
   onUndo,
@@ -62,6 +64,7 @@ export function PageEditor({
   onToast,
 }: PageEditorProps) {
   const editorBodyRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const assetInputRef = useRef<HTMLInputElement>(null);
 
   const [pendingAssetTarget, setPendingAssetTarget] = useState<{
@@ -87,13 +90,21 @@ export function PageEditor({
     setActiveBlockId(page.blocks[0]?.id ?? null);
   }, [page.id]);
 
+  // Auto-size multi-line page title when title or page changes
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [page.id, page.title, settings.pageWidth]);
+
   // Unified document-level Cmd/Ctrl+A, Cmd/Ctrl+Z, Copy, Delete
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inEditor = target && editorBodyRef.current?.contains(target);
       const isTitleInput =
-        target?.tagName === 'INPUT' &&
+        (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') &&
         target.getAttribute('aria-label') === 'Page title';
 
       if (
@@ -236,6 +247,25 @@ export function PageEditor({
     [onUpdatePage]
   );
 
+  const insertBlockAbove = useCallback(
+    (beforeIndex: number) => {
+      const created: Block = {
+        id: crypto.randomUUID(),
+        type: 'paragraph',
+        content: '',
+      };
+      onUpdatePage(
+        (prev) => {
+          const next = [...prev.blocks];
+          next.splice(beforeIndex, 0, created);
+          return { ...prev, blocks: next };
+        },
+        { forceSnapshot: true }
+      );
+    },
+    [onUpdatePage]
+  );
+
   const deleteBlockAt = useCallback(
     (index: number) => {
       onUpdatePage(
@@ -347,7 +377,7 @@ export function PageEditor({
         if (e.dataTransfer.files?.length) e.preventDefault();
       }}
       onDrop={handleDrop}
-      className="relative flex h-full flex-1 items-stretch justify-center overflow-hidden bg-[var(--bg-canvas)] px-4 pt-3 pb-0"
+      className="relative flex h-full flex-1 items-stretch justify-center overflow-hidden bg-[var(--bg-canvas)] px-4 pb-0"
     >
       {/* Left Floating Document Tab (Outline) */}
       {settings.leftOutlineOpen ? (
@@ -388,10 +418,19 @@ export function PageEditor({
             ? ({ '--font-display': `"${page.fontFamily}", Georgia, serif` } as Record<string, string>)
             : {}),
         }}
-        className="print-page mx-auto flex h-full w-full max-w-[760px] flex-col overflow-y-auto bg-[var(--bg-canvas)] px-10 pt-12 pb-28 sm:px-14"
+        className={`print-page mx-auto flex h-full w-full flex-col overflow-y-auto bg-[var(--bg-canvas)] px-10 pb-28 transition-[padding] duration-200 sm:px-14 ${
+          headerVisible ? 'pt-14' : 'pt-6'
+        } ${
+          settings.pageWidth === 'full'
+            ? 'max-w-none'
+            : settings.pageWidth === 'bigger'
+              ? 'max-w-[1000px]'
+              : 'max-w-[760px]'
+        }`}
       >
-        <input
-          type="text"
+        <textarea
+          ref={titleRef}
+          rows={1}
           value={page.title}
           onChange={(e) => onUpdatePage({ title: e.target.value })}
           onKeyDown={(e) => {
@@ -411,7 +450,7 @@ export function PageEditor({
           }}
           placeholder="Untitled"
           aria-label="Page title"
-          className="font-display mb-6 w-full bg-transparent text-3xl font-normal tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-4xl"
+          className="font-display mb-6 w-full shrink-0 resize-none overflow-hidden bg-transparent text-3xl leading-tight font-normal tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-4xl"
         />
 
         <div
@@ -468,6 +507,7 @@ export function PageEditor({
                     ...(nextType === 'todo' ? { checked: false } : {}),
                   })
                 }
+                onInsertAbove={() => insertBlockAbove(index)}
                 onDeleteBlock={() => deleteBlockAt(index)}
                 onFocusPrev={() => {
                   if (index > 0) setFocusBlockId(page.blocks[index - 1].id);

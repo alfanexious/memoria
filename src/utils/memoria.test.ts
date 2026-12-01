@@ -57,6 +57,7 @@ test('backup roundtrip preserves pages, folders, and assets', () => {
   const json = createFullBackupJson([samplePage], [], [], {
     theme: 'light',
     defaultFont: 'Cormorant Garamond',
+    pageWidth: 'normal',
     leftOutlineOpen: true,
     rightToolbarOpen: true,
     sort: { order: 'updated_desc', pinnedFirst: true },

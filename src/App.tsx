@@ -64,6 +64,7 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [headerVisible, setHeaderVisible] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   useEffect(() => {
@@ -210,6 +211,7 @@ export default function App() {
         onOpenExport={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onShutdown={() => void handleShutdown()}
+        onHeaderVisibilityChange={setHeaderVisible}
       />
 
       {tabs.activeTabId === 'home' || !selectedPage ? (
@@ -246,6 +248,7 @@ export default function App() {
           assetsById={assetsById}
           systemFonts={systemFonts}
           settings={settings}
+          headerVisible={headerVisible}
           canUndo={canUndo}
           canRedo={canRedo}
           onUndo={undo}

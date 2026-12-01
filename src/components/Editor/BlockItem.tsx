@@ -58,6 +58,7 @@ interface BlockItemProps {
   onChange: (partial: Partial<Block>) => void;
   onConvertType: (type: BlockType, clearContent?: boolean, nextContent?: string) => void;
   onInsertBelow: (nextType?: BlockType) => void;
+  onInsertAbove: () => void;
   onDeleteBlock: () => void;
   onFocusPrev: () => void;
   onFocusNext: () => void;
@@ -94,6 +95,7 @@ export function BlockItem({
   onChange,
   onConvertType,
   onInsertBelow,
+  onInsertAbove,
   onDeleteBlock,
   onFocusPrev,
   onFocusNext,
@@ -189,6 +191,21 @@ export function BlockItem({
       if (plain.startsWith('/')) return;
       e.preventDefault();
       onCloseSlash();
+
+      // Google Docs-style Enter at start of non-empty line: push current block down with cursor
+      const sel = window.getSelection();
+      let atStart = false;
+      if (sel && sel.isCollapsed && sel.rangeCount > 0 && editableRef.current) {
+        const range = sel.getRangeAt(0);
+        const preRange = document.createRange();
+        preRange.selectNodeContents(editableRef.current);
+        preRange.setEnd(range.startContainer, range.startOffset);
+        atStart = preRange.toString().length === 0;
+      }
+      if (atStart && plain.length > 0) {
+        onInsertAbove();
+        return;
+      }
 
       const isListType =
         block.type === 'bullet_list' ||
