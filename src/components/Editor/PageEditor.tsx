@@ -373,7 +373,7 @@ export function PageEditor({
           onClick={onToggleLeftOutline}
           title="Show Document Tab (Cmd/Ctrl + [)"
           aria-label="Show document outline"
-          className="no-print memoria-hover fixed top-14 left-4 z-20 hidden h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] shadow-sm lg:flex"
+          className="no-print memoria-hover fixed top-1/2 left-4 z-20 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] lg:flex"
         >
           <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} />
         </button>
@@ -557,7 +557,7 @@ export function PageEditor({
           onClick={onToggleRightToolbar}
           title="Show Toolbar (Cmd/Ctrl + ])"
           aria-label="Show formatting toolbar"
-          className="no-print memoria-hover fixed top-14 right-4 z-20 hidden h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] shadow-sm lg:flex"
+          className="no-print memoria-hover fixed top-1/2 right-4 z-20 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] lg:flex"
         >
           <PanelRightOpen className="h-4 w-4" strokeWidth={1.5} />
         </button>
