@@ -1,68 +1,73 @@
 # Memoria
 
-Memoria is an offline-first, block-based workspace for notes, documents, and personal knowledge management. Built with a serif-first editorial layout, it stores all pages, nested folders, images, and file attachments locally in the browser using IndexedDB.
+Memoria is an offline-first, editorial workspace for notes, documents, and personal knowledge management. It combines a browser-style tab workflow, a frameless three-column writing canvas, local IndexedDB persistence, and an optional Tauri v2 Rust backend for direct filesystem sync in `~/Documents/Memoria`.
 
 ## Features
 
-* **Local-First Persistence (`IndexedDB`):** Pages, folders, binary images, and document attachments are stored locally with automatic background saving and zero external network requests.
-* **Block-Based Editor:**
-  * Supports paragraphs, headings (`H1`, `H2`, `H3`), bulleted and numbered lists, interactive to-do checkboxes, collapsible toggles, blockquotes, callouts, code blocks, and horizontal dividers.
-  * **Slash Commands (`/`):** Type `/` on an empty block to insert or convert block types via keyboard navigation.
-  * **Markdown Shortcuts:** Typing `# `, `## `, `### `, `- `, `[] `, `> `, or `---` automatically formats the active block.
-  * **Inline Formatting:** Highlight text to apply bold, italic, underline, strikethrough, inline code, or subtle background highlights.
-* **Offline Media & Attachments:** Paste (`Cmd/Ctrl + V`), drag-and-drop, or upload images and files (PDF, DOCX, TXT, ZIP) directly into any page.
-* **Folders & Linking:**
-  * Nested folder tree with collapsible sections and quick page creation inside folders.
-  * Pin important pages to Favorites, sort lists (Last Edited, Created Date, or Alphabetical), and restore deleted pages from Trash.
-  * Quick search (`Cmd/Ctrl + K`) and `[[` internal page linking with automatic backlinks.
-* **Multi-Format Export & Backup:**
-  * Export individual pages to Markdown (`.md`), standalone HTML (`.html`), Plain Text (`.txt`), or PDF via print stylesheet.
-  * Export and restore complete workspace snapshots (`.json` / `.zip`), including embedded images and attachments.
-* **Interface & Typography:**
-  * Collapsible sidebar (`Cmd/Ctrl + \`), Light, Warm Paper, and Dark themes, and configurable document typography (Serif, Sans-Serif, or Monospace).
+* **Offline-First Storage & Tauri Filesystem Sync:**
+  * Stores pages, folders, version snapshots, and binary assets locally in IndexedDB with debounced writes (`350ms`), persistent storage requests, and startup orphan-asset cleanup.
+  * When running via Tauri, reads and writes Markdown notes (`.md` with metadata) directly to `~/Documents/Memoria` and watches external filesystem edits.
+  * Bundles self-hosted `.woff2` fonts (`DM Serif Display`, `Cormorant Garamond`, `Inter`, `JetBrains Mono`) in `public/fonts/` with zero external network requests.
+* **Browser-Style Tabs & Autohide Header:**
+  * Pinned **Memoria** home tab alongside closable note tabs (`Cmd/Ctrl + W` to close, `Cmd/Ctrl + Shift + T` to reopen, `Cmd/Ctrl + 1–9` to switch).
+  * Header bar automatically hides in editor mode and reveals smoothly on top-edge hover.
+* **Home Dashboard:**
+  * Two-section grid with **Folder (`N`)** cards and **Recent** note cards, wide `+` note creation bar, breadcrumb folder navigation, pinning, sorting, search (`Cmd/Ctrl + K`), and Trash restore/delete.
+* **Frameless Three-Column Editor:**
+  * **Left Document Tab (`Cmd/Ctrl + [`):** Live `H1`–`H3` heading outline, folder selector, and word/block count.
+  * **Center Writing Canvas:** Centered editorial page (`133%` base UI scale), `Enter` from title jumps to the first body block, unified multi-block selection (`Cmd/Ctrl + A`), and workspace-level Undo/Redo (`Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z`).
+  * **Right Vertical Toolbar (`Cmd/Ctrl + ]`):** Quick access to Undo/Redo, Version History, block types, inline formatting, alignment, media insertion, and system/editorial font picker (updates body, Title, and headings).
+* **Blocks, Slash Menu & Inline Tools:**
+  * Paragraphs, Headings (`H1`–`H3`), Bulleted & Numbered lists, To-do checkboxes, Toggles, Blockquotes, Callouts, Code blocks, Dividers, Images, and File attachments.
+  * Frosted-glass **Slash Menu (`/`)** with keyboard arrow navigation and scroll follow.
+  * **Markdown Shortcuts:** `# `, `## `, `### `, `- `, `* `, `1. `, `[] `, `> `, `---`.
+  * **Word-Hover Spelling Suggestions:** Inline dotted underlines via CSS Custom Highlight API with replacement popovers shown only when hovering over the flagged word.
+  * **Image Drawing & Annotation:** Built-in canvas draw editor on attached images (pen colors, brush size, undo stroke, reset, save offline).
+* **Version History & Multi-Format Export:**
+  * Save and restore timestamped page snapshots (`VersionHistoryModal`).
+  * Export pages as Markdown (`.md`), standalone HTML (`.html`), Plain Text (`.txt`), PDF (print view), or full workspace backup (`.json`).
 
 ## Tech Stack
 
-* **Frontend:** React 19, TypeScript, Vite
-* **Styling:** Tailwind CSS
-* **Icons:** Lucide React
-* **Storage:** Browser IndexedDB (with automatic migration from legacy `localStorage` data)
+* **Frontend:** React 19, TypeScript, Vite 7, Tailwind CSS 4, Lucide React
+* **Desktop / Filesystem Backend:** Tauri v2 (Rust, `notify` watcher, `fontdb` system font enumeration)
+* **Local Persistence:** Browser IndexedDB (`memoria_db_v1`) + `localStorage` session/settings
 
 ## Getting Started
 
 ### Prerequisites
 
 * Node.js v18 or higher
-* `npm`, `pnpm`, or `yarn`
+* Rust toolchain (optional, only required for Tauri desktop builds)
 
-### Installation
+### Run in Browser
 
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/your-username/memoria.git
-   cd memoria
-   ```
-
-2. Install dependencies:
+1. Install dependencies:
 
    ```bash
    npm install
    ```
 
-3. Start the local development server:
+2. Start the development server:
 
    ```bash
    npm run dev
    ```
 
-4. Open `http://localhost:5173` in your browser.
+3. Open `http://localhost:5173` (or double-click `Start Memoria.command` on macOS, and use **Menu → Shutdown** to stop cleanly).
 
-### Production Build
+### Build & Test
 
 ```bash
-npm run build
-npm run preview
+npm run build   # TypeScript check + Vite production bundle
+npm test        # Run utility tests (node --test)
+```
+
+### Tauri Desktop Mode (Optional)
+
+```bash
+npm run tauri dev
+npm run tauri build
 ```
 
 ## Keyboard Shortcuts
@@ -70,45 +75,40 @@ npm run preview
 | Shortcut | Action |
 | :--- | :--- |
 | `Cmd/Ctrl + K` | Open search and command palette |
-| `Cmd/Ctrl + \` | Toggle sidebar visibility |
-| `/` | Open block command menu on an empty line |
-| `[[` | Link to another page in the workspace |
-| `Cmd/Ctrl + B` | Bold selected text |
-| `Cmd/Ctrl + I` | Italicize selected text |
-| `Cmd/Ctrl + U` | Underline selected text |
-| `Tab` / `Shift + Tab` | Indent or outdent list items |
+| `Cmd/Ctrl + W` | Close active note tab |
+| `Cmd/Ctrl + Shift + T` | Reopen last closed note tab |
+| `Cmd/Ctrl + 1–9` | Switch to Home (`1`) or open note tabs (`2–9`) |
+| `Cmd/Ctrl + [` | Toggle left Document Tab (outline) |
+| `Cmd/Ctrl + ]` | Toggle right Vertical Toolbar |
+| `Cmd/Ctrl + Z` / `Shift + Z` | Undo / Redo (editor & workspace) |
+| `Enter` (in Title) | Jump to first body block |
+| `Tab` (in block) | Insert tab indentation |
+| `/` | Open block slash menu |
 
 ## Project Structure
 
 ```text
-memoria/
-├── index.html                  # Entry point and font definitions
-├── package.json
+BankOfIdea/
+├── Start Memoria.command       # macOS launcher script
+├── index.html                  # CSP meta, theme bootstrap, entry point
+├── public/fonts/               # Self-hosted .woff2 fonts
+├── src-tauri/                  # Tauri v2 Rust backend (filesystem sync, watcher, fonts)
 └── src/
-    ├── main.tsx
-    ├── App.tsx                 # Layout shell, collapsible sidebar, and routing
-    ├── index.css               # Typography rules, hairline borders, and print styles
-    ├── types/
-    │   └── memoria.ts          # Data models for pages, folders, blocks, and assets
-    ├── db/
-    │   ├── memoriaDb.ts        # IndexedDB storage wrapper
-    │   └── migrateLegacy.ts    # Legacy localStorage migration utility
-    ├── hooks/
-    │   ├── useWorkspace.ts     # State and CRUD operations for folders, pages, and blocks
-    │   └── useSettings.ts      # Theme, font family, page width, and sidebar state
-    ├── utils/
-    │   ├── exporters.ts        # Exporters for .md, .html, .txt, .pdf, and .json
-    │   └── assetHelpers.ts     # Image and document attachment handlers
+    ├── App.tsx                 # Tab session shell, modals, global shortcuts
+    ├── index.css               # @font-face, 133% scale, themes, print & highlight CSS
+    ├── types/memoria.ts        # Page, Block, Folder, Version, Asset & Settings types
+    ├── db/                     # IndexedDB wrapper & legacy migration
+    ├── hooks/                  # Workspace state/undo/sync & settings hooks
+    ├── services/backend.ts     # Tauri IPC bridge & font enumeration
+    ├── utils/                  # Exporters, asset helpers, spellcheck & tests
     └── components/
-        ├── Sidebar/            # Collapsible sidebar, folder tree, and sort controls
-        ├── Editor/             # Block editor, slash menu, and selection toolbar
-        ├── Settings/           # Typography, theme, storage metrics, and backup settings
-        └── Modals/             # Command palette and export dialog
+        ├── Tabs/               # TopTabBar (autohide in editor)
+        ├── Home/               # HomeView (Folder + Recent card grids)
+        ├── Editor/             # PageEditor, DocumentOutlinePanel, VerticalToolbar, BlockItem, SlashMenu, ImageDrawModal, SelectionToolbar
+        ├── Modals/             # CommandPalette, ExportModal, VersionHistoryModal
+        ├── Settings/           # SettingsView
+        └── Sidebar/            # SortMenu
 ```
-
-## Data & Privacy
-
-Memoria operates entirely client-side with no backend servers, user accounts, or telemetry. All notes, images, and attachments remain inside your browser's IndexedDB storage. Use **Export / Save As** regularly to create portable backups.
 
 ## License
 
