@@ -63,7 +63,7 @@ export function SelectionToolbar({ containerRef }: SelectionToolbarProps) {
       role="toolbar"
       aria-label="Text formatting"
       onMouseDown={(e) => e.preventDefault()}
-      className="fixed z-40 flex items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-editor)] p-1 shadow-md no-print"
+      className="fixed z-40 flex items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-md no-print"
     >
       <button
         type="button"

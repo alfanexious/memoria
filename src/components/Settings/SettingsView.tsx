@@ -117,11 +117,10 @@ export function SettingsView({
                 key={t}
                 type="button"
                 onClick={() => onUpdateSettings({ theme: t })}
-                className={`rounded border px-3 py-1.5 text-xs capitalize ${
-                  settings.theme === t
+                className={`rounded border px-3 py-1.5 text-xs capitalize ${settings.theme === t
                     ? 'border-[var(--text-primary)] bg-[var(--bg-active)] font-medium'
                     : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                }`}
+                  }`}
               >
                 {t}
               </button>
@@ -210,7 +209,6 @@ export function SettingsView({
           <table className="w-full text-left">
             <tbody className="divide-y divide-[var(--border-hairline)]">
               {[
-                ['Cmd/Ctrl + T', 'New note tab'],
                 ['Cmd/Ctrl + W', 'Close current note tab'],
                 ['Cmd/Ctrl + Shift + T', 'Reopen last closed tab'],
                 ['Cmd/Ctrl + 1–9', 'Switch to Home (1) or note tab (2–9)'],

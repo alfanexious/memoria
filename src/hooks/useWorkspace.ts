@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearStore,
+  deleteAssetFromDb,
   deleteFolderFromDb,
   deletePageFromDb,
   getAllAssets,
@@ -96,6 +97,7 @@ export function useWorkspace(sort: SortConfig) {
   const stateRef = useRef({ pages, folders, tabs });
   stateRef.current = { pages, folders, tabs };
   const lastCoalesceRef = useRef<{ pageId: string; time: number; blockCount: number } | null>(null);
+  const pendingWritesRef = useRef<Map<string, { timer: number; flush: () => void }>>(new Map());
 
   useEffect(() => {
     try {
@@ -171,8 +173,26 @@ export function useWorkspace(sort: SortConfig) {
       }
     }
 
+    const referencedAssetIds = new Set<string>();
+    for (const p of mergedPages) {
+      for (const b of p.blocks) {
+        if (b.assetId) referencedAssetIds.add(b.assetId);
+      }
+    }
+    for (const v of loadedVersions) {
+      for (const b of v.blocks) {
+        if (b.assetId) referencedAssetIds.add(b.assetId);
+      }
+    }
+
     const assetMap: Record<string, StoredAsset> = {};
-    for (const a of loadedAssets) assetMap[a.id] = a;
+    for (const a of loadedAssets) {
+      if (referencedAssetIds.has(a.id)) {
+        assetMap[a.id] = a;
+      } else {
+        void deleteAssetFromDb(a.id);
+      }
+    }
 
     setPages(mergedPages);
     setFolders(mergedFolders);
@@ -217,12 +237,39 @@ export function useWorkspace(sort: SortConfig) {
     }));
   }, []);
 
-  const persistPage = useCallback((page: Page, currentFolders: Folder[]) => {
-    setSaveStatus('saving');
-    void Promise.all([
-      putPage(page),
-      syncNoteToBackend(page, currentFolders),
-    ]).then(() => setSaveStatus('saved'));
+  const persistPage = useCallback(
+    (page: Page, currentFolders: Folder[], immediate = false) => {
+      setSaveStatus('saving');
+      const existing = pendingWritesRef.current.get(page.id);
+      if (existing) {
+        window.clearTimeout(existing.timer);
+        pendingWritesRef.current.delete(page.id);
+      }
+      const flush = () => {
+        pendingWritesRef.current.delete(page.id);
+        void Promise.all([
+          putPage(page),
+          syncNoteToBackend(page, currentFolders),
+        ]).then(() => setSaveStatus('saved'));
+      };
+      if (immediate) {
+        flush();
+        return;
+      }
+      const timer = window.setTimeout(flush, 350);
+      pendingWritesRef.current.set(page.id, { timer, flush });
+    },
+    []
+  );
+
+  useEffect(() => {
+    const writes = pendingWritesRef.current;
+    return () => {
+      for (const entry of writes.values()) {
+        window.clearTimeout(entry.timer);
+        entry.flush();
+      }
+    };
   }, []);
 
   const activePages = useMemo(
@@ -317,7 +364,7 @@ export function useWorkspace(sort: SortConfig) {
         openTabIds: [...prev.openTabIds, newPage.id],
         activeTabId: newPage.id,
       }));
-      persistPage(newPage, stateRef.current.folders);
+      persistPage(newPage, stateRef.current.folders, true);
       return newPage;
     },
     [persistPage, pushSnapshot]
@@ -365,7 +412,7 @@ export function useWorkspace(sort: SortConfig) {
       };
 
       setPages((prev) => prev.map((p) => (p.id === id ? nextPage : p)));
-      persistPage(nextPage, stateRef.current.folders);
+      persistPage(nextPage, stateRef.current.folders, Boolean(structuralChange));
     },
     [persistPage, pushSnapshot]
   );
@@ -403,7 +450,7 @@ export function useWorkspace(sort: SortConfig) {
         prev.map((p) => {
           if (p.id !== id) return p;
           const next = { ...p, isArchived: false, updatedAt: now };
-          persistPage(next, stateRef.current.folders);
+          persistPage(next, stateRef.current.folders, true);
           return next;
         })
       );

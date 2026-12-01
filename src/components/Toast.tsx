@@ -51,7 +51,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
         className="toast-popover"
       >
         {toast && (
-          <div className="flex items-center gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--text-primary)] px-3.5 py-2 text-xs font-medium text-[var(--bg-editor)] shadow-md">
+          <div className="flex items-center gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--text-primary)] px-3.5 py-2 text-xs font-medium text-[var(--bg-surface)] shadow-md">
             <span>{toast.text}</span>
             <button
               type="button"

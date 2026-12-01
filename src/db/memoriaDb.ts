@@ -57,6 +57,7 @@ export const deleteFolderFromDb = (id: string) => runTx('folders', 'readwrite', 
 
 export const getAllAssets = () => runTx<StoredAsset[]>('assets', 'readonly', (s) => s.getAll());
 export const putAsset = (asset: StoredAsset) => runTx('assets', 'readwrite', (s) => s.put(asset));
+export const deleteAssetFromDb = (id: string) => runTx('assets', 'readwrite', (s) => s.delete(id));
 
 export const getAllVersions = () => runTx<PageVersion[]>('versions', 'readonly', (s) => s.getAll());
 export const putVersion = (version: PageVersion) => runTx('versions', 'readwrite', (s) => s.put(version));

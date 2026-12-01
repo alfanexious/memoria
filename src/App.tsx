@@ -125,9 +125,6 @@ export default function App() {
       if (key === 't' && e.shiftKey) {
         e.preventDefault();
         reopenClosedTab();
-      } else if (key === 't' && !e.shiftKey) {
-        e.preventDefault();
-        createPage(null);
       } else if (key === 'w') {
         if (tabs.activeTabId !== 'home') {
           e.preventDefault();
@@ -206,7 +203,6 @@ export default function App() {
         theme={settings.theme}
         onSelectTab={switchTab}
         onCloseTab={closeTab}
-        onNewTab={() => createPage(null)}
         onToggleTheme={() =>
           updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
         }

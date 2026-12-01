@@ -4,7 +4,6 @@ import {
   Download,
   Moon,
   MoreHorizontal,
-  Plus,
   Power,
   Settings,
   Sun,
@@ -18,7 +17,6 @@ interface TopTabBarProps {
   theme: ThemeMode;
   onSelectTab: (id: 'home' | string) => void;
   onCloseTab: (id: string) => void;
-  onNewTab: () => void;
   onToggleTheme: () => void;
   onOpenHistory: () => void;
   onOpenExport: () => void;
@@ -32,7 +30,6 @@ export function TopTabBar({
   theme,
   onSelectTab,
   onCloseTab,
-  onNewTab,
   onToggleTheme,
   onOpenHistory,
   onOpenExport,
@@ -40,8 +37,12 @@ export function TopTabBar({
   onShutdown,
 }: TopTabBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [barHovered, setBarHovered] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const isEditorMode = activeTabId !== 'home';
+  const showBar = !isEditorMode || barHovered || menuOpen;
 
   useEffect(() => {
     const activeEl = tabRefs.current[activeTabId];
@@ -67,7 +68,26 @@ export function TopTabBar({
   }, [menuOpen]);
 
   return (
-    <header className="no-print flex h-10 shrink-0 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 select-none">
+    <div
+      onMouseEnter={() => setBarHovered(true)}
+      onMouseLeave={() => setBarHovered(false)}
+      onFocus={() => setBarHovered(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setBarHovered(false);
+        }
+      }}
+      className={isEditorMode ? 'no-print fixed inset-x-0 top-0 z-40 h-3' : 'no-print shrink-0'}
+    >
+      <header
+        className={`flex h-10 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 select-none transition-all duration-200 ${
+          isEditorMode
+            ? showBar
+              ? 'translate-y-0 opacity-100 shadow-sm'
+              : '-translate-y-full opacity-0 pointer-events-none'
+            : ''
+        }`}
+      >
       <div className="flex min-w-0 flex-1 items-center">
         {/* Pinned Memoria Home Tab */}
         <button
@@ -147,17 +167,6 @@ export function TopTabBar({
             );
           })}
         </div>
-
-        {/* New Tab + */}
-        <button
-          type="button"
-          onClick={onNewTab}
-          title="New note tab (Cmd/Ctrl + T)"
-          aria-label="New note tab"
-          className="memoria-hover ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-        </button>
       </div>
 
       {/* Right utilities: divider | Theme Toggle | More Menu */}
@@ -253,6 +262,7 @@ export function TopTabBar({
           )}
         </div>
       </div>
-    </header>
+      </header>
+    </div>
   );
 }

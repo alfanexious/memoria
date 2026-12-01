@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import {
   Check,
   ChevronDown,
@@ -10,12 +17,34 @@ import {
   Info,
   Maximize2,
   Minimize2,
+  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
 import type { Block, BlockType, StoredAsset } from '../../types/memoria.ts';
 import { formatBytes, stripHtml } from '../../utils/assetHelpers.ts';
 import { findFlaggedWords, ignoreSpellWord } from '../../utils/spellcheck.ts';
+import { ImageDrawModal } from './ImageDrawModal.tsx';
+
+// Shared map so all blocks contribute spellcheck ranges into one CSS Highlight
+const spellHighlightMap = new Map<string, Range[]>();
+
+function syncGlobalSpellHighlight() {
+  const g = globalThis as unknown as {
+    CSS?: { highlights?: Map<string, Set<Range>> };
+    Highlight?: new (...ranges: Range[]) => Set<Range>;
+  };
+  if (!g.CSS?.highlights || !g.Highlight) return;
+  const allRanges: Range[] = [];
+  for (const ranges of spellHighlightMap.values()) {
+    allRanges.push(...ranges);
+  }
+  if (allRanges.length === 0) {
+    g.CSS.highlights.delete('memoria-spell');
+  } else {
+    g.CSS.highlights.set('memoria-spell', new g.Highlight(...allRanges));
+  }
+}
 
 interface BlockItemProps {
   block: Block;
@@ -37,6 +66,7 @@ interface BlockItemProps {
   onDragStartBlock: (index: number) => void;
   onDropBlock: (targetIndex: number) => void;
   onPickAsset: (type: 'image' | 'file') => void;
+  onReplaceImage: (file: File) => void;
 }
 
 const MARKDOWN_TRIGGERS: { prefix: string; type: BlockType }[] = [
@@ -72,15 +102,19 @@ export function BlockItem({
   onDragStartBlock,
   onDropBlock,
   onPickAsset,
+  onReplaceImage,
 }: BlockItemProps) {
   const editableRef = useRef<HTMLDivElement>(null);
+  const spellCloseTimerRef = useRef<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [drawOpen, setDrawOpen] = useState(false);
   const [activeSpellWord, setActiveSpellWord] = useState<{
     word: string;
     suggestions: string[];
+    rect: { top: number; left: number };
   } | null>(null);
-  const [, setSpellTick] = useState(0);
+  const [spellTick, setSpellTick] = useState(0);
 
   // Sync innerHTML only when block identity/type changes or when cleared externally
   useEffect(() => {
@@ -227,6 +261,115 @@ export function BlockItem({
     ? findFlaggedWords(stripHtml(block.content))
     : [];
 
+  // Register inline red dotted underline ranges via CSS Custom Highlight API
+  useEffect(() => {
+    const el = editableRef.current;
+    if (!el || flaggedWords.length === 0) {
+      spellHighlightMap.delete(block.id);
+      syncGlobalSpellHighlight();
+      return;
+    }
+
+    const flaggedSet = new Set(flaggedWords.map((w) => w.word.toLowerCase()));
+    const ranges: Range[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const text = node.textContent || '';
+      const regex = /[A-Za-z']+/g;
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(text)) !== null) {
+        if (flaggedSet.has(match[0].toLowerCase())) {
+          const r = document.createRange();
+          r.setStart(node, match.index);
+          r.setEnd(node, match.index + match[0].length);
+          ranges.push(r);
+        }
+      }
+    }
+
+    spellHighlightMap.set(block.id, ranges);
+    syncGlobalSpellHighlight();
+    return () => {
+      spellHighlightMap.delete(block.id);
+      syncGlobalSpellHighlight();
+    };
+  }, [block.id, block.content, block.type, flaggedWords.length, spellTick]);
+
+  const scheduleSpellClose = () => {
+    if (spellCloseTimerRef.current) window.clearTimeout(spellCloseTimerRef.current);
+    spellCloseTimerRef.current = window.setTimeout(() => {
+      setActiveSpellWord(null);
+    }, 140);
+  };
+
+  const cancelSpellClose = () => {
+    if (spellCloseTimerRef.current) {
+      window.clearTimeout(spellCloseTimerRef.current);
+      spellCloseTimerRef.current = null;
+    }
+  };
+
+  const handleEditableMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (flaggedWords.length === 0) return;
+    const caretRange = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (
+      !caretRange ||
+      caretRange.startContainer.nodeType !== Node.TEXT_NODE ||
+      !editableRef.current?.contains(caretRange.startContainer)
+    ) {
+      scheduleSpellClose();
+      return;
+    }
+
+    const text = caretRange.startContainer.textContent || '';
+    let start = caretRange.startOffset;
+    let end = caretRange.startOffset;
+    while (start > 0 && /[A-Za-z']/.test(text[start - 1])) start -= 1;
+    while (end < text.length && /[A-Za-z']/.test(text[end])) end += 1;
+
+    if (start === end) {
+      scheduleSpellClose();
+      return;
+    }
+
+    const wordRange = document.createRange();
+    wordRange.setStart(caretRange.startContainer, start);
+    wordRange.setEnd(caretRange.startContainer, end);
+    const rect = wordRange.getBoundingClientRect();
+    const hit =
+      e.clientX >= rect.left - 2 &&
+      e.clientX <= rect.right + 2 &&
+      e.clientY >= rect.top - 2 &&
+      e.clientY <= rect.bottom + 2;
+
+    if (!hit) {
+      scheduleSpellClose();
+      return;
+    }
+
+    const word = text.slice(start, end);
+    const match = flaggedWords.find((w) => w.word.toLowerCase() === word.toLowerCase());
+    if (!match) {
+      scheduleSpellClose();
+      return;
+    }
+
+    cancelSpellClose();
+    setActiveSpellWord((prev) =>
+      prev?.word === match.word
+        ? prev
+        : {
+            word: match.word,
+            suggestions: match.suggestions,
+            rect: {
+              top: Math.min(window.innerHeight - 48, rect.bottom + 4),
+              left: Math.min(window.innerWidth - 220, Math.max(8, rect.left)),
+            },
+          }
+    );
+  };
+
   const replaceFlaggedWord = (oldWord: string, replacement: string) => {
     const escaped = oldWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`\\b${escaped}\\b`, 'g');
@@ -311,7 +454,7 @@ export function BlockItem({
             <GripVertical className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
           {menuOpen && (
-            <div className="absolute left-0 z-30 mt-1 w-32 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-editor)] p-1 shadow-md">
+            <div className="absolute left-0 z-30 mt-1 w-32 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-md">
               <button
                 type="button"
                 onClick={() => {
@@ -337,7 +480,7 @@ export function BlockItem({
         )}
 
         {block.type === 'image' && (
-          <div className="my-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] p-2">
+          <div className="my-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-2">
             {asset ? (
               <div>
                 <img
@@ -357,6 +500,15 @@ export function BlockItem({
                   />
                   <button
                     type="button"
+                    onClick={() => setDrawOpen(true)}
+                    title="Draw on image"
+                    aria-label="Draw on image"
+                    className="no-print rounded p-1 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onChange({ wide: !block.wide })}
                     title={block.wide ? 'Standard width' : 'Wide width'}
                     className="no-print rounded p-1 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
@@ -368,6 +520,13 @@ export function BlockItem({
                     )}
                   </button>
                 </div>
+                <ImageDrawModal
+                  open={drawOpen}
+                  imageUrl={asset.dataUrl}
+                  fileName={block.fileName || asset.name}
+                  onSave={onReplaceImage}
+                  onClose={() => setDrawOpen(false)}
+                />
               </div>
             ) : (
               <button
@@ -384,7 +543,7 @@ export function BlockItem({
         {block.type === 'file' && (
           <div className="my-1.5">
             {asset ? (
-              <div className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] px-3 py-2.5">
+              <div className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <FileText className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.5} />
                   <div className="min-w-0">
@@ -399,7 +558,7 @@ export function BlockItem({
                 <a
                   href={asset.dataUrl}
                   download={block.fileName || asset.name}
-                  className="no-print inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-editor)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                  className="no-print inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   <Download className="h-3 w-3" strokeWidth={1.5} />
                   Download
@@ -532,6 +691,8 @@ export function BlockItem({
               onFocus={onFocusBlock}
               onInput={handleInput}
               onKeyDown={handleKeyDown}
+              onMouseMove={handleEditableMouseMove}
+              onMouseLeave={scheduleSpellClose}
               className={`min-w-0 flex-1 ${blockStyleClass} ${
                 block.checked ? 'text-[var(--text-muted)] line-through' : ''
               }`}
@@ -541,7 +702,10 @@ export function BlockItem({
 
         {block.type === 'bullet_list' && (
           <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 w-4 shrink-0 text-center text-base leading-[1.7] text-[var(--text-secondary)]">
+            <span
+              aria-hidden="true"
+              className="flex h-[29px] w-4 shrink-0 items-center justify-center text-base text-[var(--text-secondary)]"
+            >
               •
             </span>
             <div
@@ -552,6 +716,8 @@ export function BlockItem({
               onFocus={onFocusBlock}
               onInput={handleInput}
               onKeyDown={handleKeyDown}
+              onMouseMove={handleEditableMouseMove}
+              onMouseLeave={scheduleSpellClose}
               className={`min-w-0 flex-1 ${blockStyleClass}`}
             />
           </div>
@@ -559,7 +725,7 @@ export function BlockItem({
 
         {block.type === 'numbered_list' && (
           <div className="flex items-start gap-2">
-            <span className="mt-0.5 w-5 shrink-0 text-right text-sm leading-[1.8] text-[var(--text-secondary)]">
+            <span className="flex h-[29px] w-5 shrink-0 items-center justify-end text-sm text-[var(--text-secondary)]">
               {listNumber}.
             </span>
             <div
@@ -570,6 +736,8 @@ export function BlockItem({
               onFocus={onFocusBlock}
               onInput={handleInput}
               onKeyDown={handleKeyDown}
+              onMouseMove={handleEditableMouseMove}
+              onMouseLeave={scheduleSpellClose}
               className={`min-w-0 flex-1 ${blockStyleClass}`}
             />
           </div>
@@ -588,61 +756,47 @@ export function BlockItem({
             onFocus={onFocusBlock}
             onInput={handleInput}
             onKeyDown={handleKeyDown}
+            onMouseMove={handleEditableMouseMove}
+            onMouseLeave={scheduleSpellClose}
             className={blockStyleClass}
           />
         )}
 
-        {/* Inline red-dot word suggestions (hover-only) */}
-        {flaggedWords.length > 0 && (
+        {/* Word-hover-only spell suggestion popover (Google Docs / MS Word style) */}
+        {activeSpellWord && (
           <div
-            onMouseLeave={() => setActiveSpellWord(null)}
-            className="no-print font-ui relative mt-0.5 flex flex-wrap items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100"
+            role="dialog"
+            aria-label="Word suggestions"
+            style={{ top: activeSpellWord.rect.top, left: activeSpellWord.rect.left }}
+            onMouseEnter={cancelSpellClose}
+            onMouseLeave={scheduleSpellClose}
+            className="no-print font-ui fixed z-40 flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-lg"
           >
-            {flaggedWords.map((item) => (
+            {activeSpellWord.suggestions.map((sug) => (
               <button
-                key={item.word}
+                key={sug}
                 type="button"
-                onClick={() =>
-                  setActiveSpellWord((prev) =>
-                    prev?.word === item.word ? null : item
-                  )
-                }
-                title="Spelling suggestion"
-                className="memoria-spell-dot inline-flex items-center rounded px-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  replaceFlaggedWord(activeSpellWord.word, sug);
+                }}
+                className="memoria-hover rounded px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]"
               >
-                {item.word}
+                {sug}
               </button>
             ))}
-
-            {activeSpellWord && (
-              <div
-                role="dialog"
-                aria-label="Word suggestions"
-                className="absolute top-6 left-0 z-30 flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-md"
-              >
-                {activeSpellWord.suggestions.map((sug) => (
-                  <button
-                    key={sug}
-                    type="button"
-                    onClick={() => replaceFlaggedWord(activeSpellWord.word, sug)}
-                    className="memoria-hover rounded px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]"
-                  >
-                    {sug}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    ignoreSpellWord(activeSpellWord.word);
-                    setActiveSpellWord(null);
-                    setSpellTick((t) => t + 1);
-                  }}
-                  className="rounded px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  Ignore
-                </button>
-              </div>
-            )}
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                ignoreSpellWord(activeSpellWord.word);
+                setActiveSpellWord(null);
+                setSpellTick((t) => t + 1);
+              }}
+              className="rounded px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              Ignore
+            </button>
           </div>
         )}
       </div>

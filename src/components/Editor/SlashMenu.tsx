@@ -130,7 +130,7 @@ export function SlashMenu({ query, position, onSelect, onClose }: SlashMenuProps
       style={{ top: position.top, left: position.left }}
       role="listbox"
       aria-label="Insert block"
-      className="fixed z-40 max-h-72 w-64 overflow-y-auto rounded-md border border-[var(--border-hairline)] bg-[var(--bg-editor)] p-1 shadow-lg"
+      className="fixed z-40 max-h-72 w-64 overflow-y-auto rounded-md border border-[var(--border-hairline)] bg-[color-mix(in_srgb,var(--bg-surface)_50%,transparent)] p-1 shadow-lg backdrop-blur-md"
     >
       <div className="px-2 py-1 text-[11px] font-medium text-[var(--text-muted)]">
         Basic & Media Blocks
@@ -153,7 +153,7 @@ export function SlashMenu({ query, position, onSelect, onClose }: SlashMenuProps
               idx === activeIndex ? 'bg-[var(--bg-hover)]' : ''
             }`}
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[var(--border-hairline)] bg-[var(--bg-sidebar)]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[var(--border-hairline)] bg-[color-mix(in_srgb,var(--bg-subtle)_70%,transparent)]">
               <CommandIcon type={item.type} />
             </span>
             <span className="min-w-0">

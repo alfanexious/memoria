@@ -73,7 +73,7 @@ export function ExportModal({
         if (dialogRef.current) dialogRef.current.returnValue = '';
         onClose();
       }}
-      className="m-auto w-full max-w-md rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-editor)] p-5 text-[var(--text-primary)] shadow-xl"
+      className="m-auto w-full max-w-md rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 text-[var(--text-primary)] shadow-xl"
     >
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -172,7 +172,7 @@ export function ExportModal({
             onExportFullBackup();
             closeAndNotify('Saved Memoria full backup (.json)');
           }}
-          className="flex w-full items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
+          className="flex w-full items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
         >
           <span className="flex items-center gap-2.5 font-medium">
             <FileArchive className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.5} />

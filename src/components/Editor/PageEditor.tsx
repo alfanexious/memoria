@@ -382,8 +382,13 @@ export function PageEditor({
       {/* Center Page Canvas */}
       <main
         ref={editorBodyRef}
-        style={{ fontFamily: `"${activeFont}", Georgia, serif` }}
-        className="print-page mx-auto flex h-full w-full max-w-[760px] flex-col overflow-y-auto bg-[var(--bg-canvas)] px-10 pt-10 pb-28 sm:px-14"
+        style={{
+          fontFamily: `"${activeFont}", Georgia, serif`,
+          ...(page.fontFamily
+            ? ({ '--font-display': `"${page.fontFamily}", Georgia, serif` } as Record<string, string>)
+            : {}),
+        }}
+        className="print-page mx-auto flex h-full w-full max-w-[760px] flex-col overflow-y-auto bg-[var(--bg-canvas)] px-10 pt-12 pb-28 sm:px-14"
       >
         <input
           type="text"
@@ -503,6 +508,7 @@ export function PageEditor({
                   setPendingAssetTarget({ blockId: block.id, kind });
                   assetInputRef.current?.click();
                 }}
+                onReplaceImage={(file) => void attachFileAsBlock(file, block.id)}
               />
             );
           })}

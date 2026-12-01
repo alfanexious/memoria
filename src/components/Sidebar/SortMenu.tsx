@@ -53,7 +53,7 @@ export function SortMenu({ sort, onChange }: SortMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-30 mt-1 w-52 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-editor)] p-1 shadow-md"
+          className="absolute right-0 z-30 mt-1 w-52 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-md"
         >
           <div className="px-2 py-1 text-[11px] font-medium text-[var(--text-muted)]">
             Sort pages by

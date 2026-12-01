@@ -185,142 +185,157 @@ export function HomeView({
           </div>
         </div>
 
-        {/* 4-column Cards Grid matching homescreen reference */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {!showTrash &&
-            visibleFolders.map((folder) => {
-              const count = pages.filter((p) => p.folderId === folder.id).length;
-              return (
-                <article
-                  key={folder.id}
-                  onClick={() => setCurrentFolderId(folder.id)}
-                  className="group relative flex min-h-[168px] cursor-pointer flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs transition hover:border-[var(--text-muted)]"
-                >
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <FolderIcon
-                        className="h-4 w-4 text-[var(--text-secondary)]"
+        {/* Two-part Home grid: 1) Folder, 2) Recent */}
+        {!showTrash && visibleFolders.length > 0 && (
+          <section className="mb-8">
+            <h2 className="font-ui mb-3 text-xs font-medium text-[var(--text-muted)]">
+              Folder ({visibleFolders.length})
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {visibleFolders.map((folder) => {
+                const count = pages.filter((p) => p.folderId === folder.id).length;
+                return (
+                  <article
+                    key={folder.id}
+                    onClick={() => setCurrentFolderId(folder.id)}
+                    className="memoria-card group relative flex min-h-[168px] cursor-pointer flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs transition hover:border-[var(--text-muted)]"
+                  >
+                    <div>
+                      <div className="mb-2 flex items-center justify-between">
+                        <FolderIcon
+                          className="h-4 w-4 text-[var(--text-secondary)]"
+                          strokeWidth={1.5}
+                        />
+                        <div
+                          className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = window.prompt('Rename folder', folder.name);
+                              if (next && next.trim()) onRenameFolder(folder.id, next.trim());
+                            }}
+                            title="Rename folder"
+                            aria-label={`Rename ${folder.name}`}
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                          >
+                            <Pencil className="h-3 w-3" strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteFolder(folder.id)}
+                            title="Delete folder"
+                            aria-label={`Delete ${folder.name}`}
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-red-500"
+                          >
+                            <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+                          </button>
+                        </div>
+                      </div>
+                      <h3 className="font-display text-2xl leading-tight font-normal text-[var(--text-primary)]">
+                        {folder.name}
+                      </h3>
+                    </div>
+                    <div className="font-ui text-[11px] text-[var(--text-muted)]">
+                      {count} {count === 1 ? 'note' : 'notes'}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <section>
+          {(visiblePages.length > 0 || (!showTrash && visibleFolders.length > 0)) && (
+            <h2 className="font-ui mb-3 text-xs font-medium text-[var(--text-muted)]">
+              {showTrash ? `Trash (${visiblePages.length})` : 'Recent'}
+            </h2>
+          )}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {visiblePages.map((page) => (
+              <article
+                key={page.id}
+                onClick={() => !showTrash && onOpenPage(page.id)}
+                className={`memoria-card group relative flex min-h-[168px] flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs transition ${
+                  showTrash ? '' : 'cursor-pointer hover:border-[var(--text-muted)]'
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-display line-clamp-2 text-[22px] leading-tight font-normal text-[var(--text-primary)]">
+                      {page.title.trim() || 'Untitled'}
+                    </h3>
+                    {page.isPinned && !showTrash && (
+                      <Pin
+                        className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"
                         strokeWidth={1.5}
                       />
-                      <div
-                        className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+                    )}
+                  </div>
+                  <p className="font-editorial mt-2 line-clamp-3 text-[14.5px] leading-snug text-[var(--text-secondary)]">
+                    {getExcerpt(page)}
+                  </p>
+                </div>
+
+                <footer className="mt-4 flex items-center justify-between">
+                  <span className="font-ui text-[11px] text-[var(--text-muted)]">
+                    {formatCardTimestamp(page.updatedAt)}
+                  </span>
+                  <div
+                    className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {showTrash ? (
+                      <>
                         <button
                           type="button"
-                          onClick={() => {
-                            const next = window.prompt('Rename folder', folder.name);
-                            if (next && next.trim()) onRenameFolder(folder.id, next.trim());
-                          }}
-                          title="Rename folder"
-                          aria-label={`Rename ${folder.name}`}
-                          className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                          onClick={() => onRestorePage(page.id)}
+                          title="Restore note"
+                          aria-label="Restore note"
+                          className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                         >
-                          <Pencil className="h-3 w-3" strokeWidth={1.5} />
+                          <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteFolder(folder.id)}
-                          title="Delete folder"
-                          aria-label={`Delete ${folder.name}`}
+                          onClick={() => onDeletePagePermanently(page.id)}
+                          title="Delete permanently"
+                          aria-label="Delete permanently"
                           className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-red-500"
                         >
-                          <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
-                      </div>
-                    </div>
-                    <h2 className="font-display text-2xl leading-tight font-normal text-[var(--text-primary)]">
-                      {folder.name}
-                    </h2>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onTogglePin(page.id)}
+                          title={page.isPinned ? 'Unpin' : 'Pin'}
+                          aria-label={page.isPinned ? 'Unpin note' : 'Pin note'}
+                          className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                        >
+                          <Pin className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onMoveToTrash(page.id)}
+                          title="Move to Trash"
+                          aria-label="Move to Trash"
+                          className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-red-500"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                      </>
+                    )}
                   </div>
-                  <div className="font-ui text-[11px] text-[var(--text-muted)]">
-                    {count} {count === 1 ? 'note' : 'notes'}
-                  </div>
-                </article>
-              );
-            })}
-
-          {visiblePages.map((page) => (
-            <article
-              key={page.id}
-              onClick={() => !showTrash && onOpenPage(page.id)}
-              className={`group relative flex min-h-[168px] flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs transition ${
-                showTrash ? '' : 'cursor-pointer hover:border-[var(--text-muted)]'
-              }`}
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="font-display line-clamp-2 text-[22px] leading-tight font-normal text-[var(--text-primary)]">
-                    {page.title.trim() || 'Untitled'}
-                  </h2>
-                  {page.isPinned && !showTrash && (
-                    <Pin
-                      className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"
-                      strokeWidth={1.5}
-                    />
-                  )}
-                </div>
-                <p className="font-editorial mt-2 line-clamp-3 text-[14.5px] leading-snug text-[var(--text-secondary)]">
-                  {getExcerpt(page)}
-                </p>
-              </div>
-
-              <footer className="mt-4 flex items-center justify-between">
-                <span className="font-ui text-[11px] text-[var(--text-muted)]">
-                  {formatCardTimestamp(page.updatedAt)}
-                </span>
-                <div
-                  className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {showTrash ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onRestorePage(page.id)}
-                        title="Restore note"
-                        aria-label="Restore note"
-                        className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeletePagePermanently(page.id)}
-                        title="Delete permanently"
-                        aria-label="Delete permanently"
-                        className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-red-500"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onTogglePin(page.id)}
-                        title={page.isPinned ? 'Unpin' : 'Pin'}
-                        aria-label={page.isPinned ? 'Unpin note' : 'Pin note'}
-                        className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                      >
-                        <Pin className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onMoveToTrash(page.id)}
-                        title="Move to Trash"
-                        aria-label="Move to Trash"
-                        className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-red-500"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </footer>
-            </article>
-          ))}
-        </div>
+                </footer>
+              </article>
+            ))}
+          </div>
+        </section>
 
         {visibleFolders.length === 0 && visiblePages.length === 0 && (
           <div className="py-16 text-center text-sm text-[var(--text-muted)]">
