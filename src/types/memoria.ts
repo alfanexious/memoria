@@ -12,7 +12,8 @@ export type BlockType =
   | 'code'
   | 'divider'
   | 'image'
-  | 'file';
+  | 'file'
+  | 'page_link';
 
 export type TextAlign = 'left' | 'center' | 'right';
 
@@ -26,6 +27,7 @@ export interface Block {
   details?: string;
   language?: string;
   assetId?: string;
+  linkedPageId?: string;
   fileName?: string;
   fileSize?: number;
   mimeType?: string;
@@ -88,6 +90,7 @@ export interface AppSettings {
   theme: ThemeMode;
   defaultFont: string;
   pageWidth: PageWidth;
+  autohideHeader: boolean;
   leftOutlineOpen: boolean;
   rightToolbarOpen: boolean;
   sort: SortConfig;

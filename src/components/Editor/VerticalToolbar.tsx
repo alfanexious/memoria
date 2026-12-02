@@ -59,8 +59,27 @@ export function VerticalToolbar({
   onClose,
 }: VerticalToolbarProps) {
   const barRef = useRef<HTMLDivElement>(null);
+  const fontMenuRef = useRef<HTMLDivElement>(null);
   const [fontOpen, setFontOpen] = useState(false);
   const [fontQuery, setFontQuery] = useState('');
+
+  useEffect(() => {
+    if (!fontOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!fontMenuRef.current?.contains(e.target as Node)) {
+        setFontOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFontOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [fontOpen]);
 
   // Roving tabindex fallback when native focusgroup is unsupported
   useEffect(() => {
@@ -327,7 +346,10 @@ export function VerticalToolbar({
 
       {/* System Font Picker Popover */}
       {fontOpen && (
-        <div className="font-ui absolute top-12 right-12 z-40 w-60 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 shadow-xl">
+        <div
+          ref={fontMenuRef}
+          className="font-ui absolute top-12 right-12 z-40 w-60 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 shadow-xl"
+        >
           <div className="mb-1.5 flex items-center justify-between px-1">
             <span className="text-[11px] font-medium text-[var(--text-muted)]">
               System & Editorial Fonts

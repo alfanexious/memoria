@@ -344,13 +344,26 @@ export function useWorkspace(sort: SortConfig) {
     });
   }, []);
 
+  const reorderTabs = useCallback((fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    setTabs((prev) => {
+      const fromIdx = prev.openTabIds.indexOf(fromId);
+      const toIdx = prev.openTabIds.indexOf(toId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = [...prev.openTabIds];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return { ...prev, openTabIds: next };
+    });
+  }, []);
+
   const createPage = useCallback(
-    (folderId: string | null = null) => {
+    (folderId: string | null = null, title = '') => {
       pushSnapshot();
       const now = new Date().toISOString();
       const newPage: Page = {
         id: crypto.randomUUID(),
-        title: '',
+        title,
         folderId,
         blocks: [{ id: crypto.randomUUID(), type: 'paragraph', content: '' }],
         isPinned: false,
@@ -669,6 +682,7 @@ export function useWorkspace(sort: SortConfig) {
     switchTab,
     closeTab,
     reopenClosedTab,
+    reorderTabs,
     createPage,
     updatePage,
     moveToTrash,

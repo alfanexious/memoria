@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS: AppSettings = {
       : 'light',
   defaultFont: 'Cormorant Garamond',
   pageWidth: 'normal',
+  autohideHeader: true,
   leftOutlineOpen: true,
   rightToolbarOpen: true,
   sort: {

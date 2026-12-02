@@ -37,6 +37,7 @@ export default function App() {
     switchTab,
     closeTab,
     reopenClosedTab,
+    reorderTabs,
     createPage,
     updatePage,
     moveToTrash,
@@ -202,8 +203,10 @@ export default function App() {
         openTabs={openTabs}
         activeTabId={tabs.activeTabId}
         theme={settings.theme}
+        autohideHeader={settings.autohideHeader}
         onSelectTab={switchTab}
         onCloseTab={closeTab}
+        onReorderTabs={reorderTabs}
         onToggleTheme={() =>
           updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
         }
@@ -244,6 +247,7 @@ export default function App() {
       ) : (
         <PageEditor
           page={selectedPage}
+          allPages={activePages}
           folders={folders}
           assetsById={assetsById}
           systemFonts={systemFonts}
@@ -256,6 +260,8 @@ export default function App() {
           onUpdatePage={(updater, opts) =>
             updatePage(selectedPage.id, updater, opts)
           }
+          onOpenLinkedPage={openPageInTab}
+          onCreateLinkedPage={(title) => createPage(selectedPage.folderId, title)}
           onToggleLeftOutline={() =>
             updateSettings({ leftOutlineOpen: !settings.leftOutlineOpen })
           }

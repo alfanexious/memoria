@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckSquare,
   ChevronRight,
   Code,
+  FileText,
   FileUp,
   Heading1,
   Heading2,
@@ -39,6 +40,7 @@ const COMMANDS: SlashCommandItem[] = [
   { type: 'divider', label: 'Divider', hint: 'Subtle horizontal rule', keywords: 'divider hr line' },
   { type: 'image', label: 'Image', hint: 'Embed offline image', keywords: 'image photo picture' },
   { type: 'file', label: 'File attachment', hint: 'Attach PDF or document', keywords: 'file pdf doc attachment' },
+  { type: 'page_link', label: 'Sub-page', hint: 'Link or create a nested note', keywords: 'subpage page link note nested' },
 ];
 
 function CommandIcon({ type }: { type: BlockType }) {
@@ -70,6 +72,8 @@ function CommandIcon({ type }: { type: BlockType }) {
       return <ImageIcon className={cls} strokeWidth={1.5} />;
     case 'file':
       return <FileUp className={cls} strokeWidth={1.5} />;
+    case 'page_link':
+      return <FileText className={cls} strokeWidth={1.5} />;
     default:
       return <Pilcrow className={cls} strokeWidth={1.5} />;
   }
@@ -91,6 +95,17 @@ export function SlashMenu({ query, position, onSelect, onClose }: SlashMenuProps
       c.keywords.toLowerCase().includes(q)
   );
   const [activeIndex, setActiveIndex] = useState(0);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [onClose]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -127,6 +142,7 @@ export function SlashMenu({ query, position, onSelect, onClose }: SlashMenuProps
 
   return (
     <div
+      ref={menuRef}
       style={{ top: position.top, left: position.left }}
       role="listbox"
       aria-label="Insert block"

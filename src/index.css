@@ -201,6 +201,10 @@ dialog::backdrop {
 
 /* Crisp PDF / Print stylesheet */
 @media print {
+  ::highlight(memoria-spell) {
+    text-decoration: none !important;
+  }
+
   header,
   aside,
   .no-print,

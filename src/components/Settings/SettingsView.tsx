@@ -160,6 +160,28 @@ export function SettingsView({
 
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div>
+            <div className="text-sm font-medium">Autohide Header Bar</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              Hide top tab bar while writing and reveal on top-edge hover.
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.autohideHeader}
+            onClick={() => onUpdateSettings({ autohideHeader: !settings.autohideHeader })}
+            className={`rounded border px-3 py-1.5 text-xs ${
+              settings.autohideHeader
+                ? 'border-[var(--text-primary)] bg-[var(--bg-active)] font-medium'
+                : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+            }`}
+          >
+            {settings.autohideHeader ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <div>
             <div className="text-sm font-medium">Default Editor Font</div>
             <div className="text-xs text-[var(--text-secondary)]">
               Cormorant Garamond default, or any installed OS font.

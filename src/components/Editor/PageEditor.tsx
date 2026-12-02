@@ -25,6 +25,7 @@ import { VerticalToolbar } from './VerticalToolbar.tsx';
 
 interface PageEditorProps {
   page: Page;
+  allPages: Page[];
   folders: Folder[];
   assetsById: Record<string, StoredAsset>;
   systemFonts: string[];
@@ -38,6 +39,8 @@ interface PageEditorProps {
     updater: Partial<Page> | ((prev: Page) => Page),
     options?: { forceSnapshot?: boolean }
   ) => void;
+  onOpenLinkedPage: (id: string) => void;
+  onCreateLinkedPage: (title: string) => Page;
   onToggleLeftOutline: () => void;
   onToggleRightToolbar: () => void;
   onSaveAsset: (file: File) => Promise<StoredAsset>;
@@ -47,6 +50,7 @@ interface PageEditorProps {
 
 export function PageEditor({
   page,
+  allPages,
   folders,
   assetsById,
   systemFonts,
@@ -57,6 +61,8 @@ export function PageEditor({
   onUndo,
   onRedo,
   onUpdatePage,
+  onOpenLinkedPage,
+  onCreateLinkedPage,
   onToggleLeftOutline,
   onToggleRightToolbar,
   onSaveAsset,
@@ -549,6 +555,10 @@ export function PageEditor({
                   assetInputRef.current?.click();
                 }}
                 onReplaceImage={(file) => void attachFileAsBlock(file, block.id)}
+                currentPageId={page.id}
+                allPages={allPages}
+                onOpenLinkedPage={onOpenLinkedPage}
+                onCreateLinkedPage={onCreateLinkedPage}
               />
             );
           })}

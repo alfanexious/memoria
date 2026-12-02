@@ -58,6 +58,7 @@ test('backup roundtrip preserves pages, folders, and assets', () => {
     theme: 'light',
     defaultFont: 'Cormorant Garamond',
     pageWidth: 'normal',
+    autohideHeader: true,
     leftOutlineOpen: true,
     rightToolbarOpen: true,
     sort: { order: 'updated_desc', pinnedFirst: true },

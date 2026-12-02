@@ -45,6 +45,8 @@ function blockToMarkdown(block: Block, numberedIndex: { value: number }): string
       return `![${block.fileName || 'Image'}](${block.assetId ? `asset://${block.assetId}` : ''})`;
     case 'file':
       return `[Attachment: ${block.fileName || 'File'} (${formatBytes(block.fileSize || 0)})]`;
+    case 'page_link':
+      return `[[${text || 'Sub-page'}]]`;
     default:
       return text;
   }
@@ -68,6 +70,7 @@ export function pageToPlainText(page: Page): string {
       if (b.type === 'todo') return `[${b.checked ? 'x' : ' '}] ${stripHtml(b.content)}`;
       if (b.type === 'file') return `File: ${b.fileName || 'Attachment'}`;
       if (b.type === 'image') return `[Image: ${b.fileName || 'Image'}]`;
+      if (b.type === 'page_link') return `[[${stripHtml(b.content) || 'Sub-page'}]]`;
       const main = stripHtml(b.content);
       return b.type === 'toggle' && b.details ? `${main}\n  ${stripHtml(b.details)}` : main;
     })

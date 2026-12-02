@@ -15,8 +15,10 @@ interface TopTabBarProps {
   openTabs: Page[];
   activeTabId: 'home' | string;
   theme: ThemeMode;
+  autohideHeader: boolean;
   onSelectTab: (id: 'home' | string) => void;
   onCloseTab: (id: string) => void;
+  onReorderTabs: (fromId: string, toId: string) => void;
   onToggleTheme: () => void;
   onOpenHistory: () => void;
   onOpenExport: () => void;
@@ -29,8 +31,10 @@ export function TopTabBar({
   openTabs,
   activeTabId,
   theme,
+  autohideHeader,
   onSelectTab,
   onCloseTab,
+  onReorderTabs,
   onToggleTheme,
   onOpenHistory,
   onOpenExport,
@@ -40,10 +44,11 @@ export function TopTabBar({
 }: TopTabBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [barHovered, setBarHovered] = useState(false);
+  const [dragTabId, setDragTabId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const isEditorMode = activeTabId !== 'home';
+  const isEditorMode = activeTabId !== 'home' && autohideHeader;
   const showBar = !isEditorMode || barHovered || menuOpen;
 
   useEffect(() => {
@@ -131,7 +136,26 @@ export function TopTabBar({
                     className="h-3.5 w-px bg-[var(--border-hairline)]"
                   />
                 )}
-                <div className="group relative flex items-center">
+                <div
+                  draggable
+                  onDragStart={(e) => {
+                    setDragTabId(tab.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', tab.id);
+                  }}
+                  onDragOver={(e) => {
+                    if (dragTabId && dragTabId !== tab.id) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragTabId && dragTabId !== tab.id) {
+                      onReorderTabs(dragTabId, tab.id);
+                    }
+                    setDragTabId(null);
+                  }}
+                  onDragEnd={() => setDragTabId(null)}
+                  className={`group relative flex items-center ${dragTabId === tab.id ? 'opacity-50' : ''}`}
+                >
                   <button
                     ref={(el) => {
                       tabRefs.current[tab.id] = el;
@@ -211,7 +235,7 @@ export function TopTabBar({
           {menuOpen && (
             <div
               role="menu"
-              className="font-ui absolute right-0 z-50 mt-1.5 w-48 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-lg"
+              className="font-display absolute right-0 z-50 mt-1.5 w-48 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-lg"
             >
               {activeTabId !== 'home' && (
                 <button

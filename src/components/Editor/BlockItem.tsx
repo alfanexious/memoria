@@ -21,7 +21,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import type { Block, BlockType, StoredAsset } from '../../types/memoria.ts';
+import type { Block, BlockType, Page, StoredAsset } from '../../types/memoria.ts';
 import { formatBytes, stripHtml } from '../../utils/assetHelpers.ts';
 import { findFlaggedWords, ignoreSpellWord } from '../../utils/spellcheck.ts';
 import { ImageDrawModal } from './ImageDrawModal.tsx';
@@ -68,6 +68,10 @@ interface BlockItemProps {
   onDropBlock: (targetIndex: number) => void;
   onPickAsset: (type: 'image' | 'file') => void;
   onReplaceImage: (file: File) => void;
+  currentPageId: string;
+  allPages: Page[];
+  onOpenLinkedPage: (id: string) => void;
+  onCreateLinkedPage: (title: string) => Page;
 }
 
 const MARKDOWN_TRIGGERS: { prefix: string; type: BlockType }[] = [
@@ -105,18 +109,41 @@ export function BlockItem({
   onDropBlock,
   onPickAsset,
   onReplaceImage,
+  currentPageId,
+  allPages,
+  onOpenLinkedPage,
+  onCreateLinkedPage,
 }: BlockItemProps) {
   const editableRef = useRef<HTMLDivElement>(null);
+  const blockMenuRef = useRef<HTMLDivElement>(null);
+  const spellPopoverRef = useRef<HTMLDivElement>(null);
   const spellCloseTimerRef = useRef<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [drawOpen, setDrawOpen] = useState(false);
+  const [linkQuery, setLinkQuery] = useState('');
   const [activeSpellWord, setActiveSpellWord] = useState<{
     word: string;
     suggestions: string[];
     rect: { top: number; left: number };
   } | null>(null);
   const [spellTick, setSpellTick] = useState(0);
+
+  // Close block options & word suggestion popovers on outside click
+  useEffect(() => {
+    if (!menuOpen && !activeSpellWord) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (menuOpen && !blockMenuRef.current?.contains(target)) {
+        setMenuOpen(false);
+      }
+      if (activeSpellWord && !spellPopoverRef.current?.contains(target)) {
+        setActiveSpellWord(null);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [menuOpen, activeSpellWord]);
 
   // Sync innerHTML only when block identity/type changes or when cleared externally
   useEffect(() => {
@@ -152,11 +179,16 @@ export function BlockItem({
     const html = el.innerHTML;
     const plain = el.textContent || '';
 
-    // Instant Markdown space triggers (preserve focus via onConvertType)
+    // Instant Markdown & sub-page triggers (preserve focus via onConvertType)
     if (block.type === 'paragraph') {
       if (plain === '---') {
         el.innerHTML = '';
         onConvertType('divider', true);
+        return;
+      }
+      if (plain === '[[') {
+        el.innerHTML = '';
+        onConvertType('page_link', true);
         return;
       }
       for (const trigger of MARKDOWN_TRIGGERS) {
@@ -455,7 +487,7 @@ export function BlockItem({
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
         </button>
-        <div className="relative">
+        <div ref={blockMenuRef} className="relative">
           <button
             type="button"
             draggable
@@ -495,6 +527,85 @@ export function BlockItem({
             <hr className="border-t border-[var(--border-hairline)]" />
           </div>
         )}
+
+        {block.type === 'page_link' && (() => {
+          const linkedPage = block.linkedPageId
+            ? allPages.find((p) => p.id === block.linkedPageId)
+            : undefined;
+          const candidates = allPages.filter(
+            (p) =>
+              p.id !== currentPageId &&
+              (!linkQuery.trim() ||
+                (p.title || 'Untitled').toLowerCase().includes(linkQuery.trim().toLowerCase()))
+          );
+          return linkedPage ? (
+            <div className="my-1 flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+              <button
+                type="button"
+                onClick={() => onOpenLinkedPage(linkedPage.id)}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-[var(--text-primary)] hover:underline"
+              >
+                <FileText className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.5} />
+                <span className="truncate">{linkedPage.title.trim() || 'Untitled'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChange({ linkedPageId: undefined, content: '' })}
+                title="Change linked note"
+                className="no-print font-ui rounded px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                Change
+              </button>
+            </div>
+          ) : (
+            <div className="no-print font-ui my-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 shadow-sm">
+              <input
+                type="text"
+                autoFocus
+                value={linkQuery}
+                onChange={(e) => setLinkQuery(e.target.value)}
+                placeholder="Link an existing note or type title to create sub-page…"
+                className="mb-1.5 w-full rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none"
+              />
+              <div className="max-h-40 space-y-0.5 overflow-y-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const created = onCreateLinkedPage(linkQuery.trim());
+                    onChange({
+                      linkedPageId: created.id,
+                      content: created.title || 'Untitled',
+                    });
+                    setLinkQuery('');
+                  }}
+                  className="memoria-hover flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs font-medium text-[var(--text-primary)]"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>
+                    Create sub-page{linkQuery.trim() ? `: "${linkQuery.trim()}"` : ''}
+                  </span>
+                </button>
+                {candidates.slice(0, 12).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      onChange({
+                        linkedPageId: p.id,
+                        content: p.title.trim() || 'Untitled',
+                      });
+                      setLinkQuery('');
+                    }}
+                    className="memoria-hover flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                    <span className="truncate">{p.title.trim() || 'Untitled'}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {block.type === 'image' && (
           <div className="my-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-2">
@@ -782,6 +893,7 @@ export function BlockItem({
         {/* Word-hover-only spell suggestion popover (Google Docs / MS Word style) */}
         {activeSpellWord && (
           <div
+            ref={spellPopoverRef}
             role="dialog"
             aria-label="Word suggestions"
             style={{ top: activeSpellWord.rect.top, left: activeSpellWord.rect.left }}
