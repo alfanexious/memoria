@@ -31,6 +31,7 @@ export function isTauri(): boolean {
 }
 
 const CURATED_FONTS = [
+  'Dune Rise',
   'Cormorant Garamond',
   'DM Serif Display',
   'Playfair Display',

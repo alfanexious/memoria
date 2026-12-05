@@ -3,6 +3,8 @@ import test from 'node:test';
 import { legacyContentToBlocks } from '../db/migrateLegacy.ts';
 import type { Page } from '../types/memoria.ts';
 import { formatBytes, stripHtml } from './assetHelpers.ts';
+import { parseMarkdownImport, parsePlainTextImport } from './importers.ts';
+import { planAutoSnapshot } from './versions.ts';
 import {
   createFullBackupJson,
   pageToHtmlDocument,
@@ -72,4 +74,46 @@ test('formatBytes and stripHtml handle edge cases', () => {
   assert.equal(formatBytes(0), '0 B');
   assert.equal(formatBytes(1536), '1.5 KB');
   assert.equal(stripHtml('a &amp; <b>b</b>'), 'a & b');
+});
+
+test('markdown import extracts title and block types', () => {
+  const { title, blocks } = parseMarkdownImport(
+    '# Trip\n\n- [x] Pack\n- One\n1. First\n```js\nconst a = 1;\n```\n<script>alert(1)</script>',
+    'notes.md'
+  );
+  assert.equal(title, 'Trip');
+  assert.deepEqual(
+    blocks.map((b) => b.type),
+    ['todo', 'bullet_list', 'numbered_list', 'code', 'paragraph']
+  );
+  assert.equal(blocks[0].checked, true);
+  assert.match(blocks[4].content, /&lt;script&gt;/);
+});
+
+test('plain text import escapes markup and falls back to filename title', () => {
+  const { title, blocks } = parsePlainTextImport('<b>hi</b>', 'my-note.txt');
+  assert.equal(title, 'my note');
+  assert.equal(blocks[0].content, '&lt;b&gt;hi&lt;/b&gt;');
+});
+
+test('auto snapshots dedupe unchanged content and cap per-page history', () => {
+  const page = { ...samplePage, blocks: [...samplePage.blocks] };
+  const first = planAutoSnapshot([], page);
+  assert.ok(first);
+
+  const unchanged = planAutoSnapshot(first.next, page);
+  assert.equal(unchanged, null);
+
+  const many = Array.from({ length: 60 }, (_, i) => ({
+    id: `v${i}`,
+    pageId: page.id,
+    title: `Old ${i}`,
+    blocks: [],
+    savedAt: new Date(2026, 0, 1, 0, i).toISOString(),
+  }));
+  const changed = planAutoSnapshot(many, { ...page, title: 'New title' });
+  assert.ok(changed);
+  const kept = changed.next.filter((v) => v.pageId === page.id);
+  assert.equal(kept.length, 50);
+  assert.equal(changed.droppedIds.length, 11);
 });

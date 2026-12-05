@@ -287,11 +287,11 @@ export function BlockItem({
   const blockStyleClass = (() => {
     switch (block.type) {
       case 'h1':
-        return `font-display text-3xl font-normal tracking-tight mt-4 mb-1 leading-tight ${alignClass}`;
+        return `font-display text-3xl font-normal tracking-tight mt-4 mb-1 leading-tight text-[var(--text-primary)] ${alignClass}`;
       case 'h2':
-        return `font-display text-2xl font-normal tracking-tight mt-3 mb-1 leading-snug ${alignClass}`;
+        return `font-display text-2xl font-normal tracking-tight mt-3 mb-1 leading-snug text-[var(--text-primary)] ${alignClass}`;
       case 'h3':
-        return `font-display text-xl font-normal mt-2 mb-0.5 leading-snug ${alignClass}`;
+        return `font-display text-xl font-normal mt-2 mb-0.5 leading-snug text-[var(--text-primary)] ${alignClass}`;
       case 'quote':
         return `border-l-[2px] border-[var(--text-muted)] pl-3.5 italic text-[var(--text-secondary)] text-[17px] leading-[1.65] ${alignClass}`;
       case 'code':
@@ -713,7 +713,7 @@ export function BlockItem({
                 onChange={(e) => onChange({ language: e.target.value })}
                 placeholder="plain text"
                 aria-label="Code language"
-                className="bg-transparent font-editorial-mono text-[11px] text-[var(--text-muted)] focus:outline-none"
+                className="bg-transparent font-mono-code text-[11px] text-[var(--text-muted)] focus:outline-none"
               />
               <button
                 type="button"

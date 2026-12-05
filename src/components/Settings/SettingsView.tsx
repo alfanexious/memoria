@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Download, Trash2, Upload, X } from 'lucide-react';
 import { getWorkspaceStats } from '../../db/memoriaDb.ts';
-import type { AppSettings, PageWidth, ThemeMode } from '../../types/memoria.ts';
+import type { AppSettings, PageWidth, ThemeMode, ThemeStyle } from '../../types/memoria.ts';
 import { formatBytes } from '../../utils/assetHelpers.ts';
 
 interface SettingsModalProps {
@@ -108,7 +108,7 @@ export function SettingsView({
           <div>
             <div className="text-sm font-medium">Theme</div>
             <div className="text-xs text-[var(--text-secondary)]">
-              Light or dark `#191919` editorial canvas.
+              Light or dark editorial canvas.
             </div>
           </div>
           <div className="flex gap-1.5">
@@ -123,6 +123,36 @@ export function SettingsView({
                   }`}
               >
                 {t}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <div>
+            <div className="text-sm font-medium">Theme Style</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              Default editorial palette, or Dune with the Dune Rise display font.
+            </div>
+          </div>
+          <div className="flex gap-1.5">
+            {(
+              [
+                { id: 'default', label: 'Default' },
+                { id: 'dune', label: 'Dune' },
+              ] as { id: ThemeStyle; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onUpdateSettings({ themeStyle: opt.id })}
+                className={`rounded border px-3 py-1.5 text-xs ${
+                  settings.themeStyle === opt.id
+                    ? 'border-[var(--text-primary)] bg-[var(--bg-active)] font-medium'
+                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {opt.label}
               </button>
             ))}
           </div>

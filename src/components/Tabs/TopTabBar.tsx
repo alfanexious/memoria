@@ -7,6 +7,7 @@ import {
   Power,
   Settings,
   Sun,
+  Upload,
   X,
 } from 'lucide-react';
 import type { Page, ThemeMode } from '../../types/memoria.ts';
@@ -23,6 +24,7 @@ interface TopTabBarProps {
   onOpenHistory: () => void;
   onOpenExport: () => void;
   onOpenSettings: () => void;
+  onImportFile: (file: File) => void;
   onShutdown: () => void;
   onHeaderVisibilityChange?: (visible: boolean) => void;
 }
@@ -39,6 +41,7 @@ export function TopTabBar({
   onOpenHistory,
   onOpenExport,
   onOpenSettings,
+  onImportFile,
   onShutdown,
   onHeaderVisibilityChange,
 }: TopTabBarProps) {
@@ -46,6 +49,7 @@ export function TopTabBar({
   const [barHovered, setBarHovered] = useState(false);
   const [dragTabId, setDragTabId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const isEditorMode = activeTabId !== 'home' && autohideHeader;
@@ -91,7 +95,7 @@ export function TopTabBar({
       className={isEditorMode ? 'no-print fixed inset-x-0 top-0 z-40 h-3' : 'no-print shrink-0'}
     >
       <header
-        className={`flex h-10 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 select-none transition-all duration-200 ${
+        className={`memoria-topbar flex h-10 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 select-none transition-all duration-200 ${
           isEditorMode
             ? showBar
               ? 'translate-y-0 opacity-100 shadow-sm'
@@ -109,7 +113,7 @@ export function TopTabBar({
           role="tab"
           aria-selected={activeTabId === 'home'}
           onClick={() => onSelectTab('home')}
-          className="memoria-hover flex h-10 shrink-0 items-center px-2.5 font-display text-lg font-bold tracking-tight text-[var(--text-primary)]"
+          className="memoria-brand memoria-hover flex h-10 shrink-0 items-center px-2.5 font-display text-lg font-bold tracking-tight text-[var(--text-primary)]"
         >
           Memoria
         </button>
@@ -268,6 +272,18 @@ export function TopTabBar({
                 role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
+                  importInputRef.current?.click();
+                }}
+                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs text-[var(--text-primary)]"
+              >
+                <Upload className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
+                <span>Import File…</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
                   onOpenSettings();
                 }}
                 className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs text-[var(--text-primary)]"
@@ -291,7 +307,18 @@ export function TopTabBar({
             </div>
           )}
         </div>
-      </div>
+        </div>
+        <input
+          ref={importInputRef}
+          type="file"
+          accept=".md,.markdown,.txt,.html,.htm,.json,application/json,text/markdown,text/plain,text/html"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onImportFile(file);
+            e.target.value = '';
+          }}
+          className="hidden"
+        />
       </header>
     </div>
   );

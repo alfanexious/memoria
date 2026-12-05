@@ -2,15 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
   Folder as FolderIcon,
+  MoreHorizontal,
   Pencil,
   Pin,
   Plus,
   RotateCcw,
   Search,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { Folder, Page, SortConfig } from '../../types/memoria.ts';
+import { buildFolderPath } from '../../services/backend.ts';
 import { stripHtml } from '../../utils/assetHelpers.ts';
 import { SortMenu } from '../Sidebar/SortMenu.tsx';
 
@@ -28,6 +31,8 @@ interface HomeViewProps {
   onMoveToTrash: (id: string) => void;
   onRestorePage: (id: string) => void;
   onDeletePagePermanently: (id: string) => void;
+  onMovePageToFolder: (id: string, folderId: string | null) => void;
+  onImportFile: (file: File, folderId: string | null) => void;
   onSortChange: (sort: SortConfig) => void;
   onOpenSearch: () => void;
 }
@@ -70,6 +75,8 @@ export function HomeView({
   onMoveToTrash,
   onRestorePage,
   onDeletePagePermanently,
+  onMovePageToFolder,
+  onImportFile,
   onSortChange,
   onOpenSearch,
 }: HomeViewProps) {
@@ -77,7 +84,10 @@ export function HomeView({
   const [showTrash, setShowTrash] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+  const [pageMenuId, setPageMenuId] = useState<string | null>(null);
   const folderDialogRef = useRef<HTMLDialogElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const pageMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const dialog = folderDialogRef.current;
@@ -103,6 +113,22 @@ export function HomeView({
     dialog.addEventListener('click', onClick);
     return () => dialog.removeEventListener('click', onClick);
   }, []);
+
+  useEffect(() => {
+    if (!pageMenuId) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!pageMenuRef.current?.contains(e.target as Node)) setPageMenuId(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPageMenuId(null);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [pageMenuId]);
 
   const visibleFolders = folders
     .filter((f) => f.parentId === currentFolderId)
@@ -163,6 +189,27 @@ export function HomeView({
                 <span>Folder</span>
               </button>
             )}
+            {!showTrash && (
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="memoria-hover inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--text-muted)]"
+              >
+                <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Import</span>
+              </button>
+            )}
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".md,.markdown,.txt,.html,.htm,.json,application/json,text/markdown,text/plain,text/html"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onImportFile(file, currentFolderId);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
           </div>
         </div>
 
@@ -327,7 +374,11 @@ export function HomeView({
                     {formatCardTimestamp(page.updatedAt)}
                   </span>
                   <div
-                    className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100"
+                    className={`flex items-center gap-1 transition ${
+                      pageMenuId === page.id
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                    }`}
                     onClick={(e) => e.stopPropagation()}
                   >
                     {showTrash ? (
@@ -371,6 +422,75 @@ export function HomeView({
                         >
                           <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
+                        <div
+                          ref={pageMenuId === page.id ? pageMenuRef : undefined}
+                          className="relative"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPageMenuId((prev) => (prev === page.id ? null : page.id))
+                            }
+                            aria-haspopup="menu"
+                            aria-expanded={pageMenuId === page.id}
+                            aria-label={`More actions for ${page.title.trim() || 'Untitled'}`}
+                            title="Move to folder"
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                          >
+                            <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </button>
+                          {pageMenuId === page.id && (
+                            <div
+                              role="menu"
+                              className="font-ui absolute top-full right-0 z-40 mt-1 max-h-64 w-48 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-lg"
+                            >
+                              {page.folderId && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    onMovePageToFolder(page.id, null);
+                                    setPageMenuId(null);
+                                  }}
+                                  className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs text-[var(--text-primary)]"
+                                >
+                                  <FolderIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
+                                  <span>Move to Main</span>
+                                </button>
+                              )}
+                              <div className="px-2.5 py-1 text-[10.5px] text-[var(--text-muted)]">
+                                Move to folder
+                              </div>
+                              {folders.length === 0 ? (
+                                <div className="px-2.5 py-1.5 text-[11px] text-[var(--text-muted)]">
+                                  No folders yet.
+                                </div>
+                              ) : (
+                                folders.map((folder) => (
+                                  <button
+                                    key={folder.id}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      onMovePageToFolder(page.id, folder.id);
+                                      setPageMenuId(null);
+                                    }}
+                                    className={`memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs ${
+                                      page.folderId === folder.id
+                                        ? 'bg-[var(--bg-active)] font-medium text-[var(--text-primary)]'
+                                        : 'text-[var(--text-secondary)]'
+                                    }`}
+                                  >
+                                    <FolderIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                                    <span className="truncate">
+                                      {buildFolderPath(folder.id, folders)}
+                                    </span>
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </>
                     )}
                   </div>

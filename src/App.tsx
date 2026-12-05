@@ -15,6 +15,7 @@ import {
   downloadFile,
   parseFullBackupJson,
 } from './utils/exporters.ts';
+import { parseTextImport } from './utils/importers.ts';
 
 export default function App() {
   const { settings, updateSettings } = useSettings();
@@ -51,6 +52,7 @@ export default function App() {
     restorePageVersion,
     saveFileAsset,
     restoreWorkspace,
+    mergeWorkspace,
   } = useWorkspace(settings.sort);
 
   const [systemFonts, setSystemFonts] = useState<string[]>([
@@ -106,6 +108,26 @@ export default function App() {
       showToast(`Restored ${backup.pages.length} pages`);
     } catch {
       showToast('Invalid Memoria backup file');
+    }
+  };
+
+  const handleImportFile = async (file: File, folderId: string | null) => {
+    try {
+      const text = await file.text();
+      if (file.name.toLowerCase().endsWith('.json')) {
+        const backup = parseFullBackupJson(text);
+        const result = await mergeWorkspace(backup);
+        if (backup.settings) {
+          updateSettings(backup.settings);
+        }
+        showToast(`Merged ${result.pages} pages from backup`);
+        return;
+      }
+      const parsed = parseTextImport(file.name, text);
+      createPage(folderId, parsed.title, parsed.blocks);
+      showToast(`Imported ${file.name}`);
+    } catch {
+      showToast('Could not import that file');
     }
   };
 
@@ -213,6 +235,7 @@ export default function App() {
         onOpenHistory={() => setHistoryOpen(true)}
         onOpenExport={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onImportFile={(file) => void handleImportFile(file, null)}
         onShutdown={() => void handleShutdown()}
         onHeaderVisibilityChange={setHeaderVisible}
       />
@@ -241,6 +264,10 @@ export default function App() {
           }}
           onRestorePage={restorePage}
           onDeletePagePermanently={deletePagePermanently}
+          onMovePageToFolder={(id, folderId) =>
+            updatePage(id, { folderId }, { forceSnapshot: true })
+          }
+          onImportFile={handleImportFile}
           onSortChange={(sort) => updateSettings({ sort })}
           onOpenSearch={() => setSearchOpen(true)}
         />

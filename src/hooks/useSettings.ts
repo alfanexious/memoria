@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppSettings, ThemeMode } from '../types/memoria.ts';
+import type { AppSettings, ThemeMode, ThemeStyle } from '../types/memoria.ts';
 
 const SETTINGS_KEY = 'memoria_settings_v2';
 
@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     window.matchMedia('(prefers-color-scheme: dark)').matches
       ? 'dark'
       : 'light',
+  themeStyle: 'default',
   defaultFont: 'Cormorant Garamond',
   pageWidth: 'normal',
   autohideHeader: true,
@@ -38,19 +39,22 @@ function readSettings(): AppSettings {
   }
 }
 
-function applyThemeToDom(theme: ThemeMode): void {
+function applyThemeToDom(theme: ThemeMode, style: ThemeStyle): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
   if (meta) {
     meta.content = theme === 'dark' ? 'dark' : 'light';
   }
-  document.documentElement.classList.toggle('dark', theme === 'dark');
+  const root = document.documentElement;
+  root.classList.toggle('dark', theme === 'dark');
+  root.dataset.theme = style;
+  root.dataset.mode = theme;
 }
 
 export function useSettings() {
   const [settings, setSettings] = useState<AppSettings>(() => readSettings());
 
   useEffect(() => {
-    applyThemeToDom(settings.theme);
+    applyThemeToDom(settings.theme, settings.themeStyle);
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch {

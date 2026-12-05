@@ -84,10 +84,12 @@ export interface SortConfig {
 }
 
 export type ThemeMode = 'light' | 'dark';
+export type ThemeStyle = 'default' | 'dune';
 export type PageWidth = 'normal' | 'bigger' | 'full';
 
 export interface AppSettings {
   theme: ThemeMode;
+  themeStyle: ThemeStyle;
   defaultFont: string;
   pageWidth: PageWidth;
   autohideHeader: boolean;

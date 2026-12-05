@@ -4,6 +4,7 @@ import {
   deleteAssetFromDb,
   deleteFolderFromDb,
   deletePageFromDb,
+  deleteVersionFromDb,
   getAllAssets,
   getAllFolders,
   getAllVersions,
@@ -34,6 +35,7 @@ import type {
 } from '../types/memoria.ts';
 import { readFileAsAsset } from '../utils/assetHelpers.ts';
 import type { MemoriaBackup } from '../utils/exporters.ts';
+import { planAutoSnapshot } from '../utils/versions.ts';
 
 const TABS_STORAGE_KEY = 'memoria_tabs_v2';
 
@@ -94,10 +96,14 @@ export function useWorkspace(sort: SortConfig) {
     future: WorkspaceSnapshot[];
   }>({ past: [], future: [] });
 
-  const stateRef = useRef({ pages, folders, tabs });
-  stateRef.current = { pages, folders, tabs };
+  const stateRef = useRef({ pages, folders, tabs, assetsById });
+  stateRef.current = { pages, folders, tabs, assetsById };
   const lastCoalesceRef = useRef<{ pageId: string; time: number; blockCount: number } | null>(null);
   const pendingWritesRef = useRef<Map<string, { timer: number; flush: () => void }>>(new Map());
+  const versionsRef = useRef<PageVersion[]>(versions);
+  versionsRef.current = versions;
+  const snapshotTimersRef = useRef<Map<string, number>>(new Map());
+  const editBurstStartRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     try {
@@ -237,6 +243,42 @@ export function useWorkspace(sort: SortConfig) {
     }));
   }, []);
 
+  const createAutoSnapshot = useCallback((page: Page) => {
+    const plan = planAutoSnapshot(versionsRef.current, page);
+    if (!plan) return;
+    versionsRef.current = plan.next;
+    setVersions(plan.next);
+    void putVersion(plan.version);
+    for (const id of plan.droppedIds) {
+      void deleteVersionFromDb(id);
+    }
+  }, []);
+
+  const scheduleAutoSnapshot = useCallback(
+    (page: Page) => {
+      const now = Date.now();
+      const startedAt = editBurstStartRef.current.get(page.id) ?? now;
+      editBurstStartRef.current.set(page.id, startedAt);
+
+      const pending = snapshotTimersRef.current.get(page.id);
+      if (pending) window.clearTimeout(pending);
+      snapshotTimersRef.current.delete(page.id);
+
+      const run = () => {
+        snapshotTimersRef.current.delete(page.id);
+        editBurstStartRef.current.set(page.id, Date.now());
+        createAutoSnapshot(page);
+      };
+
+      if (now - startedAt >= 60_000) {
+        run();
+        return;
+      }
+      snapshotTimersRef.current.set(page.id, window.setTimeout(run, 5_000));
+    },
+    [createAutoSnapshot]
+  );
+
   const persistPage = useCallback(
     (page: Page, currentFolders: Folder[], immediate = false) => {
       setSaveStatus('saving');
@@ -250,7 +292,10 @@ export function useWorkspace(sort: SortConfig) {
         void Promise.all([
           putPage(page),
           syncNoteToBackend(page, currentFolders),
-        ]).then(() => setSaveStatus('saved'));
+        ]).then(() => {
+          setSaveStatus('saved');
+          scheduleAutoSnapshot(page);
+        });
       };
       if (immediate) {
         flush();
@@ -259,15 +304,19 @@ export function useWorkspace(sort: SortConfig) {
       const timer = window.setTimeout(flush, 350);
       pendingWritesRef.current.set(page.id, { timer, flush });
     },
-    []
+    [scheduleAutoSnapshot]
   );
 
   useEffect(() => {
     const writes = pendingWritesRef.current;
+    const snapshotTimers = snapshotTimersRef.current;
     return () => {
       for (const entry of writes.values()) {
         window.clearTimeout(entry.timer);
         entry.flush();
+      }
+      for (const timer of snapshotTimers.values()) {
+        window.clearTimeout(timer);
       }
     };
   }, []);
@@ -358,14 +407,17 @@ export function useWorkspace(sort: SortConfig) {
   }, []);
 
   const createPage = useCallback(
-    (folderId: string | null = null, title = '') => {
+    (folderId: string | null = null, title = '', blocks?: Block[]) => {
       pushSnapshot();
       const now = new Date().toISOString();
       const newPage: Page = {
         id: crypto.randomUUID(),
         title,
         folderId,
-        blocks: [{ id: crypto.randomUUID(), type: 'paragraph', content: '' }],
+        blocks:
+          blocks && blocks.length > 0
+            ? blocks
+            : [{ id: crypto.randomUUID(), type: 'paragraph', content: '' }],
         isPinned: false,
         isArchived: false,
         createdAt: now,
@@ -662,6 +714,28 @@ export function useWorkspace(sort: SortConfig) {
     setTabs({ openTabIds: [], activeTabId: 'home', closedTabIds: [] });
   }, []);
 
+  const mergeWorkspace = useCallback(async (backup: MemoriaBackup) => {
+    const pageMap = new Map(stateRef.current.pages.map((p) => [p.id, p]));
+    for (const page of backup.pages) pageMap.set(page.id, page);
+    const folderMap = new Map(stateRef.current.folders.map((f) => [f.id, f]));
+    for (const folder of backup.folders) folderMap.set(folder.id, folder);
+    const assetMap = { ...stateRef.current.assetsById };
+    for (const asset of backup.assets) assetMap[asset.id] = asset;
+
+    const mergedPages = [...pageMap.values()];
+    const mergedFolders = [...folderMap.values()];
+    setPages(mergedPages);
+    setFolders(mergedFolders);
+    setAssetsById(assetMap);
+
+    await Promise.all([
+      ...backup.pages.map((p) => putPage(p)),
+      ...backup.folders.map((f) => putFolder(f)),
+      ...backup.assets.map((a) => putAsset(a)),
+    ]);
+    return { pages: backup.pages.length };
+  }, []);
+
   return {
     loading,
     pages,
@@ -696,5 +770,6 @@ export function useWorkspace(sort: SortConfig) {
     restorePageVersion,
     saveFileAsset,
     restoreWorkspace,
+    mergeWorkspace,
   };
 }

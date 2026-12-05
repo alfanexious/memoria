@@ -61,6 +61,8 @@ export const deleteAssetFromDb = (id: string) => runTx('assets', 'readwrite', (s
 
 export const getAllVersions = () => runTx<PageVersion[]>('versions', 'readonly', (s) => s.getAll());
 export const putVersion = (version: PageVersion) => runTx('versions', 'readwrite', (s) => s.put(version));
+export const deleteVersionFromDb = (id: string) =>
+  runTx('versions', 'readwrite', (s) => s.delete(id));
 
 export async function clearStore(storeName: StoreName): Promise<void> {
   const db = await openMemoriaDb();
