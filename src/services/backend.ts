@@ -31,7 +31,6 @@ export function isTauri(): boolean {
 }
 
 const CURATED_FONTS = [
-  'Dune Rise',
   'Cormorant Garamond',
   'DM Serif Display',
   'Playfair Display',
@@ -122,6 +121,15 @@ export async function restoreItemOnBackend(id: string, folderPath?: string): Pro
   if (!isTauri()) return;
   try {
     await tauriInvoke('restore_item', { id, folderPath: folderPath ?? null });
+  } catch {
+    // ignore
+  }
+}
+
+export async function permanentlyDeleteOnBackend(id: string): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await tauriInvoke('permanently_delete_item', { id });
   } catch {
     // ignore
   }

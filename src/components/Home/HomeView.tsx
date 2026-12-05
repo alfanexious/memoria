@@ -343,6 +343,8 @@ export function HomeView({
                 key={page.id}
                 onClick={() => !showTrash && onOpenPage(page.id)}
                 className={`memoria-card group relative flex min-h-[168px] flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs transition ${
+                  pageMenuId === page.id ? 'z-30' : ''
+                } ${
                   showTrash ? '' : 'cursor-pointer hover:border-[var(--text-muted)]'
                 }`}
               >
@@ -442,7 +444,7 @@ export function HomeView({
                           {pageMenuId === page.id && (
                             <div
                               role="menu"
-                              className="font-ui absolute top-full right-0 z-40 mt-1 max-h-64 w-48 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-lg"
+                              className="font-display absolute top-full right-0 z-50 mt-1 max-h-64 w-48 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-lg"
                             >
                               {page.folderId && (
                                 <button

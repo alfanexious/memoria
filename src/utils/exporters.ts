@@ -120,6 +120,8 @@ export function pageToHtmlDocument(
         }
         case 'file':
           return `<div class="file-card">📎 ${escapeHtml(b.fileName || 'Attachment')} (${formatBytes(b.fileSize || 0)})</div>`;
+        case 'page_link':
+          return `<p class="page-link">📄 ${escapeHtml(stripHtml(content) || 'Sub-page')}</p>`;
         default:
           return `<p>${content}</p>`;
       }

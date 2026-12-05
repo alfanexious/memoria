@@ -805,12 +805,14 @@ export function BlockItem({
 
         {block.type === 'todo' && (
           <div className="flex items-start gap-2.5">
-            <input
-              type="checkbox"
-              checked={Boolean(block.checked)}
-              onChange={(e) => onChange({ checked: e.target.checked })}
-              className="mt-1.5 h-4 w-4 shrink-0 cursor-pointer rounded"
-            />
+            <span className="flex h-[29px] shrink-0 items-center">
+              <input
+                type="checkbox"
+                checked={Boolean(block.checked)}
+                onChange={(e) => onChange({ checked: e.target.checked })}
+                className="h-4 w-4 cursor-pointer rounded"
+              />
+            </span>
             <div
               ref={editableRef}
               contentEditable

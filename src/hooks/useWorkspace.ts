@@ -18,6 +18,7 @@ import {
   buildFolderPath,
   createFolderOnBackend,
   listenWorkspaceChanges,
+  permanentlyDeleteOnBackend,
   readWorkspaceFromBackend,
   renameItemOnBackend,
   restoreItemOnBackend,
@@ -147,10 +148,17 @@ export function useWorkspace(sort: SortConfig) {
         }
       }
       const pageById = new Map(mergedPages.map((p) => [p.id, p]));
+      const trashedSet = new Set(backendWs.trashedIds);
+      for (const p of mergedPages) {
+        if (trashedSet.has(p.id) && !p.isArchived) {
+          p.isArchived = true;
+          void putPage(p);
+        }
+      }
       for (const bn of backendWs.notes) {
         const existing = pageById.get(bn.id);
         const folderId = bn.folderPath ? (folderByPath.get(bn.folderPath)?.id ?? null) : null;
-        if (!existing) {
+        const parseDiskBlocks = (): Block[] => {
           let blocks: Block[] = [];
           try {
             blocks = JSON.parse(bn.blocksJson);
@@ -162,11 +170,14 @@ export function useWorkspace(sort: SortConfig) {
               .split(/\r?\n/)
               .map((line) => ({ id: crypto.randomUUID(), type: 'paragraph' as const, content: line }));
           }
+          return blocks;
+        };
+        if (!existing) {
           const created: Page = {
             id: bn.id,
             title: bn.title,
             folderId,
-            blocks,
+            blocks: parseDiskBlocks(),
             isPinned: bn.isPinned,
             isArchived: false,
             fontFamily: bn.fontFamily ?? undefined,
@@ -175,6 +186,19 @@ export function useWorkspace(sort: SortConfig) {
           };
           mergedPages.push(created);
           void putPage(created);
+        } else if (bn.updatedAt && bn.updatedAt > existing.updatedAt) {
+          const updated: Page = {
+            ...existing,
+            title: bn.title,
+            folderId,
+            blocks: parseDiskBlocks(),
+            isPinned: bn.isPinned,
+            fontFamily: bn.fontFamily ?? undefined,
+            updatedAt: bn.updatedAt,
+          };
+          const idx = mergedPages.findIndex((p) => p.id === bn.id);
+          if (idx !== -1) mergedPages[idx] = updated;
+          void putPage(updated);
         }
       }
     }
@@ -527,12 +551,15 @@ export function useWorkspace(sort: SortConfig) {
   const deletePagePermanently = useCallback((id: string) => {
     setPages((prev) => prev.filter((p) => p.id !== id));
     void deletePageFromDb(id);
+    void permanentlyDeleteOnBackend(id);
   }, []);
 
   const emptyTrash = useCallback(async () => {
     const ids = stateRef.current.pages.filter((p) => p.isArchived).map((p) => p.id);
     setPages((prev) => prev.filter((p) => !p.isArchived));
-    await Promise.all(ids.map((id) => deletePageFromDb(id)));
+    await Promise.all(
+      ids.flatMap((id) => [deletePageFromDb(id), permanentlyDeleteOnBackend(id)])
+    );
   }, []);
 
   const createFolder = useCallback(
@@ -621,6 +648,7 @@ export function useWorkspace(sort: SortConfig) {
       }
       for (const f of previous.folders) {
         void putFolder(f);
+        void createFolderOnBackend(buildFolderPath(f.id, previous.folders));
       }
       setPages(previous.pages);
       setFolders(previous.folders);
@@ -649,6 +677,7 @@ export function useWorkspace(sort: SortConfig) {
       }
       for (const f of next.folders) {
         void putFolder(f);
+        void createFolderOnBackend(buildFolderPath(f.id, next.folders));
       }
       setPages(next.pages);
       setFolders(next.folders);

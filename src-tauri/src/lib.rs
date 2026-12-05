@@ -59,10 +59,21 @@ fn workspace_root() -> PathBuf {
 }
 
 fn validate_within_workspace(user_path: &str) -> Result<PathBuf, String> {
+    let rel = Path::new(user_path);
+    for comp in rel.components() {
+        match comp {
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => {
+                return Err("Path escapes workspace root".to_string());
+            }
+            _ => {}
+        }
+    }
     let root = workspace_root();
-    let resolved = root.join(user_path);
-    let canonical = std::fs::canonicalize(&resolved).unwrap_or(resolved.clone());
-    let canon_root = std::fs::canonicalize(&root).unwrap_or(root.clone());
+    let resolved = root.join(rel);
+    let canonical = std::fs::canonicalize(&resolved).unwrap_or(resolved);
+    let canon_root = std::fs::canonicalize(&root).unwrap_or(root);
     if !canonical.starts_with(&canon_root) {
         return Err("Path escapes workspace root".to_string());
     }
@@ -260,7 +271,7 @@ fn write_note(note: NoteFilePayload) -> Result<(), String> {
     let target_dir = if note.folder_path.is_empty() {
         root.clone()
     } else {
-        root.join(&note.folder_path)
+        validate_within_workspace(&note.folder_path)?
     };
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
 
@@ -343,6 +354,26 @@ fn restore_item(id: String, folder_path: Option<String>) -> Result<(), String> {
             let name = entry.file_name().to_string_lossy().to_string();
             if name.ends_with(&suffix) {
                 fs::rename(entry.path(), root.join(name)).map_err(|e| e.to_string())?;
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn permanently_delete_item(id: String) -> Result<(), String> {
+    let root = workspace_root();
+    ensure_workspace_dirs(&root)?;
+    mark_self_write();
+
+    let trash_dir = root.join(".trash");
+    let suffix = format!("--{id}.md");
+    if let Ok(entries) = fs::read_dir(&trash_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.ends_with(&suffix) {
+                fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
                 break;
             }
         }
@@ -443,6 +474,7 @@ pub fn run() {
             rename_item,
             trash_item,
             restore_item,
+            permanently_delete_item,
             list_system_fonts,
             shutdown_dev_server
         ])
