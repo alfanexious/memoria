@@ -23,3 +23,5 @@ npm-debug.log*
 # Editor dirs
 .vscode/
 .idea/
+
+.mdFile/

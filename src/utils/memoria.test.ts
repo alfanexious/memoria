@@ -4,6 +4,7 @@ import { legacyContentToBlocks } from '../db/migrateLegacy.ts';
 import type { Page } from '../types/memoria.ts';
 import { formatBytes, stripHtml } from './assetHelpers.ts';
 import { parseMarkdownImport, parsePlainTextImport } from './importers.ts';
+import { findFlaggedWords } from './spellcheck.ts';
 import { planAutoSnapshot } from './versions.ts';
 import {
   createFullBackupJson,
@@ -116,4 +117,18 @@ test('auto snapshots dedupe unchanged content and cap per-page history', () => {
   const kept = changed.next.filter((v) => v.pageId === page.id);
   assert.equal(kept.length, 50);
   assert.equal(changed.droppedIds.length, 11);
+});
+
+test('spellcheck avoids false positives on valid English or Indonesian text', () => {
+  const empty = new Set<string>();
+  assert.deepEqual(findFlaggedWords('tema karakter : pendekar with his Ai', empty), []);
+  const flagged = findFlaggedWords('teh recieve refrence', empty);
+  assert.deepEqual(
+    flagged.map((f) => [f.word, f.suggestions]),
+    [
+      ['teh', ['the']],
+      ['recieve', ['receive']],
+      ['refrence', ['reference']],
+    ]
+  );
 });

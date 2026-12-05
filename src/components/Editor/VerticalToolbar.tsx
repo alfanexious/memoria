@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlignCenter,
+  AlignJustify,
   AlignLeft,
   AlignRight,
   Bold,
@@ -292,6 +293,7 @@ export function VerticalToolbar({
               { align: 'left', icon: AlignLeft, label: 'Align Left' },
               { align: 'center', icon: AlignCenter, label: 'Align Center' },
               { align: 'right', icon: AlignRight, label: 'Align Right' },
+              { align: 'justify', icon: AlignJustify, label: 'Justify' },
             ] as const
           ).map(({ align, icon: Icon, label }) => (
             <button

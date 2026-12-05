@@ -294,7 +294,9 @@ function BlockItemInner({
       ? 'text-center'
       : block.align === 'right'
         ? 'text-right'
-        : 'text-left';
+        : block.align === 'justify'
+          ? 'text-justify'
+          : 'text-left';
 
   const blockStyleClass = (() => {
     switch (block.type) {

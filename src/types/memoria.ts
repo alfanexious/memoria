@@ -15,7 +15,7 @@ export type BlockType =
   | 'file'
   | 'page_link';
 
-export type TextAlign = 'left' | 'center' | 'right';
+export type TextAlign = 'left' | 'center' | 'right' | 'justify';
 
 export interface Block {
   id: string;
