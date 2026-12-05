@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Download, Trash2, Upload, X } from 'lucide-react';
 import { getWorkspaceStats } from '../../db/memoriaDb.ts';
+import { useDialogModal } from '../../hooks/useDialogModal.ts';
 import type { AppSettings, PageWidth, ThemeMode, ThemeStyle } from '../../types/memoria.ts';
 import { formatBytes } from '../../utils/assetHelpers.ts';
 
@@ -27,7 +28,7 @@ export function SettingsView({
   onEmptyTrash,
   onClose,
 }: SettingsModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useDialogModal(open);
   const fileRef = useRef<HTMLInputElement>(null);
   const [stats, setStats] = useState<{
     pageCount: number;
@@ -37,32 +38,10 @@ export function SettingsView({
   const [confirmTrash, setConfirmTrash] = useState(false);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
+    if (open) {
       void getWorkspaceStats().then(setStats);
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
     }
   }, [open, trashedCount]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside =
-        r.top <= e.clientY &&
-        e.clientY <= r.bottom &&
-        r.left <= e.clientX &&
-        e.clientX <= r.right;
-      if (!inside) dialog.close();
-    };
-    dialog.addEventListener('click', onClick);
-    return () => dialog.removeEventListener('click', onClick);
-  }, []);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

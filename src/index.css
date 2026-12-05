@@ -149,11 +149,19 @@ body {
   position: relative;
 }
 
-[role="tab"][aria-selected="true"]::after {
+[role="tab"]::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
   border-block-end: 1.5px solid var(--text-primary);
+  transform: scaleX(0);
+  transform-origin: center;
+  opacity: 0;
+}
+
+[role="tab"][aria-selected="true"]::after {
+  transform: scaleX(1);
+  opacity: 1;
 }
 
 /* Vertical toolbar accessibility & hover discipline */
@@ -189,26 +197,97 @@ body {
   border-radius: 4px;
 }
 
+@keyframes memoria-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .memoria-hover,
   .memoria-block-row,
   .memoria-card,
-  button {
+  button,
+  input[type="checkbox"] {
     transition:
       background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
       color 150ms ease,
       border-color 150ms ease,
-      transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      box-shadow 150ms ease;
+      transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 150ms ease;
+  }
+
+  [role="tab"]::after {
+    transition:
+      transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 150ms ease;
   }
 
   .memoria-card:hover {
-    transform: translateY(-2px);
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.28);
   }
 
-  .memoria-card:active,
+  .memoria-card:active {
+    transform: translateY(-1px) scale(0.98);
+  }
+
   button:not(:disabled):active {
-    transform: scale(0.985);
+    transform: scale(0.95);
+  }
+
+  [role="toolbar"] button:not(:disabled):hover {
+    transform: scale(1.06);
+  }
+
+  [role="toolbar"] button:not(:disabled):active {
+    transform: scale(0.92);
+  }
+
+  input[type="checkbox"]:hover {
+    transform: scale(1.08);
+  }
+
+  input[type="checkbox"]:active {
+    transform: scale(0.9);
+  }
+
+  [role="menu"],
+  [role="listbox"],
+  [role="dialog"][aria-label="Word suggestions"] {
+    animation: memoria-pop 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  dialog:modal {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    transition:
+      opacity 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      display 160ms allow-discrete,
+      overlay 160ms allow-discrete;
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.96) translateY(6px);
+    }
+  }
+
+  dialog::backdrop {
+    transition:
+      background-color 160ms ease,
+      display 160ms allow-discrete,
+      overlay 160ms allow-discrete;
+
+    @starting-style {
+      background-color: rgba(10, 10, 10, 0);
+    }
   }
 }
 

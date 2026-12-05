@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Eraser, RotateCcw, Save, X } from 'lucide-react';
+import { useDialogModal } from '../../hooks/useDialogModal.ts';
 
 interface ImageDrawModalProps {
   open: boolean;
@@ -18,7 +19,7 @@ export function ImageDrawModal({
   onSave,
   onClose,
 }: ImageDrawModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useDialogModal(open);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseImageRef = useRef<HTMLImageElement | null>(null);
   const strokesRef = useRef<ImageData[]>([]);
@@ -38,41 +39,21 @@ export function ImageDrawModal({
   };
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      dialog.showModal();
-      const img = new Image();
-      img.onload = () => {
-        baseImageRef.current = img;
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const maxW = 960;
-        const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
-        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        strokesRef.current = [];
-        drawBaseImage();
-      };
-      img.src = imageUrl;
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open, imageUrl]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) {
-        dialog.close();
-      }
+    if (!open) return;
+    const img = new Image();
+    img.onload = () => {
+      baseImageRef.current = img;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const maxW = 960;
+      const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      strokesRef.current = [];
+      drawBaseImage();
     };
-    dialog.addEventListener('click', onClick);
-    return () => dialog.removeEventListener('click', onClick);
-  }, []);
+    img.src = imageUrl;
+  }, [open, imageUrl]);
 
   const toCanvasCoords = (e: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current!;

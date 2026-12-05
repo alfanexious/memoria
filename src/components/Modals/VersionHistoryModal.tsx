@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Clock, RotateCcw, Save, X } from 'lucide-react';
+import { useDialogModal } from '../../hooks/useDialogModal.ts';
 import type { Page, PageVersion } from '../../types/memoria.ts';
 import { stripHtml } from '../../utils/assetHelpers.ts';
 
@@ -28,36 +29,8 @@ export function VersionHistoryModal({
   onRestoreVersion,
   onClose,
 }: VersionHistoryModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      setSelectedId(versions[0]?.id ?? null);
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open, versions]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside =
-        r.top <= e.clientY &&
-        e.clientY <= r.bottom &&
-        r.left <= e.clientX &&
-        e.clientX <= r.right;
-      if (!inside) dialog.close();
-    };
-    dialog.addEventListener('click', onClick);
-    return () => dialog.removeEventListener('click', onClick);
-  }, []);
+  const dialogRef = useDialogModal(open, () => setSelectedId(versions[0]?.id ?? null));
 
   const selected = versions.find((v) => v.id === selectedId) ?? versions[0] ?? null;
 

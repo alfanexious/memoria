@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
 import { Code2, FileArchive, FileText, Printer, X } from 'lucide-react';
+import { useDialogModal } from '../../hooks/useDialogModal.ts';
 import type { Page, StoredAsset } from '../../types/memoria.ts';
 import {
   downloadFile,
@@ -25,34 +25,7 @@ export function ExportModal({
   onClose,
   onToast,
 }: ExportModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside =
-        r.top <= e.clientY &&
-        e.clientY <= r.bottom &&
-        r.left <= e.clientX &&
-        e.clientX <= r.right;
-      if (!inside) dialog.close();
-    };
-    dialog.addEventListener('click', onClick);
-    return () => dialog.removeEventListener('click', onClick);
-  }, []);
+  const dialogRef = useDialogModal(open);
 
   const slug = (page?.title.trim() || 'untitled')
     .toLowerCase()

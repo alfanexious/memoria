@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { FileText, Plus, Search, X } from 'lucide-react';
+import { useDialogModal } from '../../hooks/useDialogModal.ts';
 import type { Folder, Page } from '../../types/memoria.ts';
 import { stripHtml } from '../../utils/assetHelpers.ts';
 
@@ -20,36 +21,8 @@ export function CommandPalette({
   onSelectPage,
   onCreatePage,
 }: CommandPaletteProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      setQuery('');
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside =
-        r.top <= e.clientY &&
-        e.clientY <= r.bottom &&
-        r.left <= e.clientX &&
-        e.clientX <= r.right;
-      if (!inside) dialog.close();
-    };
-    dialog.addEventListener('click', onClick);
-    return () => dialog.removeEventListener('click', onClick);
-  }, []);
+  const dialogRef = useDialogModal(open, () => setQuery(''));
 
   const q = query.trim().toLowerCase();
   const folderNameById = new Map(folders.map((f) => [f.id, f.name]));

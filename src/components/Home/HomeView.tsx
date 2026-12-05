@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
   Folder as FolderIcon,
@@ -12,6 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useDialogModal } from '../../hooks/useDialogModal.ts';
 import type { Folder, Page, SortConfig } from '../../types/memoria.ts';
 import { buildFolderPath } from '../../services/backend.ts';
 import { stripHtml } from '../../utils/assetHelpers.ts';
@@ -85,34 +86,9 @@ export function HomeView({
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [pageMenuId, setPageMenuId] = useState<string | null>(null);
-  const folderDialogRef = useRef<HTMLDialogElement>(null);
+  const folderDialogRef = useDialogModal(newFolderOpen, () => setNewFolderName(''));
   const importInputRef = useRef<HTMLInputElement>(null);
   const pageMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const dialog = folderDialogRef.current;
-    if (!dialog) return;
-    if (newFolderOpen && !dialog.open) {
-      setNewFolderName('');
-      dialog.showModal();
-    } else if (!newFolderOpen && dialog.open) {
-      dialog.close();
-    }
-  }, [newFolderOpen]);
-
-  useEffect(() => {
-    const dialog = folderDialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) {
-        dialog.close();
-      }
-    };
-    dialog.addEventListener('click', onClick);
-    return () => dialog.removeEventListener('click', onClick);
-  }, []);
 
   useEffect(() => {
     if (!pageMenuId) return;
@@ -130,17 +106,36 @@ export function HomeView({
     };
   }, [pageMenuId]);
 
-  const visibleFolders = folders
-    .filter((f) => f.parentId === currentFolderId)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const visibleFolders = useMemo(
+    () =>
+      folders
+        .filter((f) => f.parentId === currentFolderId)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [folders, currentFolderId]
+  );
 
-  const visiblePages = showTrash
-    ? trashedPages
-    : currentFolderId === null
-      ? pages
-      : pages.filter((p) => p.folderId === currentFolderId);
+  const visiblePages = useMemo(
+    () =>
+      showTrash
+        ? trashedPages
+        : currentFolderId === null
+          ? pages
+          : pages.filter((p) => p.folderId === currentFolderId),
+    [showTrash, trashedPages, currentFolderId, pages]
+  );
 
-  const folderNameById = new Map(folders.map((f) => [f.id, f.name]));
+  const folderNameById = useMemo(
+    () => new Map(folders.map((f) => [f.id, f.name])),
+    [folders]
+  );
+
+  const folderCountById = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of pages) {
+      if (p.folderId) counts.set(p.folderId, (counts.get(p.folderId) ?? 0) + 1);
+    }
+    return counts;
+  }, [pages]);
 
   const folderChain: Folder[] = [];
   let cursor = folders.find((f) => f.id === currentFolderId);
@@ -276,7 +271,7 @@ export function HomeView({
             </h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {visibleFolders.map((folder) => {
-                const count = pages.filter((p) => p.folderId === folder.id).length;
+                const count = folderCountById.get(folder.id) ?? 0;
                 return (
                   <article
                     key={folder.id}

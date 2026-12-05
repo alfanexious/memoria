@@ -1,12 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { PageEditor } from './components/Editor/PageEditor.tsx';
 import { HomeView } from './components/Home/HomeView.tsx';
-import { CommandPalette } from './components/Modals/CommandPalette.tsx';
-import { ExportModal } from './components/Modals/ExportModal.tsx';
-import { VersionHistoryModal } from './components/Modals/VersionHistoryModal.tsx';
-import { SettingsView } from './components/Settings/SettingsView.tsx';
 import { TopTabBar } from './components/Tabs/TopTabBar.tsx';
 import { Toast, type ToastMessage } from './components/Toast.tsx';
+
+const CommandPalette = lazy(() =>
+  import('./components/Modals/CommandPalette.tsx').then((m) => ({ default: m.CommandPalette }))
+);
+const ExportModal = lazy(() =>
+  import('./components/Modals/ExportModal.tsx').then((m) => ({ default: m.ExportModal }))
+);
+const VersionHistoryModal = lazy(() =>
+  import('./components/Modals/VersionHistoryModal.tsx').then((m) => ({
+    default: m.VersionHistoryModal,
+  }))
+);
+const SettingsView = lazy(() =>
+  import('./components/Settings/SettingsView.tsx').then((m) => ({ default: m.SettingsView }))
+);
 import { useSettings } from './hooks/useSettings.ts';
 import { useWorkspace } from './hooks/useWorkspace.ts';
 import { listSystemFonts, shutdownApp } from './services/backend.ts';
@@ -205,6 +216,16 @@ export default function App() {
     updateSettings,
   ]);
 
+  const pageVersions = useMemo(
+    () =>
+      selectedPage
+        ? versions
+            .filter((v) => v.pageId === selectedPage.id)
+            .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+        : [],
+    [selectedPage, versions]
+  );
+
   if (loading) {
     return (
       <div className="font-editorial flex h-dvh w-screen items-center justify-center bg-[var(--bg-canvas)] text-base text-[var(--text-muted)]">
@@ -212,12 +233,6 @@ export default function App() {
       </div>
     );
   }
-
-  const pageVersions = selectedPage
-    ? versions
-        .filter((v) => v.pageId === selectedPage.id)
-        .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-    : [];
 
   return (
     <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -301,55 +316,65 @@ export default function App() {
         />
       )}
 
-      <CommandPalette
-        open={searchOpen}
-        pages={activePages}
-        folders={folders}
-        onClose={() => setSearchOpen(false)}
-        onSelectPage={openPageInTab}
-        onCreatePage={() => createPage(null)}
-      />
+      <Suspense fallback={null}>
+        {searchOpen && (
+          <CommandPalette
+            open={searchOpen}
+            pages={activePages}
+            folders={folders}
+            onClose={() => setSearchOpen(false)}
+            onSelectPage={openPageInTab}
+            onCreatePage={() => createPage(null)}
+          />
+        )}
 
-      <ExportModal
-        open={exportOpen}
-        page={selectedPage}
-        assetsById={assetsById}
-        onExportFullBackup={handleExportFullBackup}
-        onClose={() => setExportOpen(false)}
-        onToast={showToast}
-      />
+        {exportOpen && (
+          <ExportModal
+            open={exportOpen}
+            page={selectedPage}
+            assetsById={assetsById}
+            onExportFullBackup={handleExportFullBackup}
+            onClose={() => setExportOpen(false)}
+            onToast={showToast}
+          />
+        )}
 
-      <SettingsView
-        open={settingsOpen}
-        settings={settings}
-        systemFonts={systemFonts}
-        trashedCount={trashedPages.length}
-        onUpdateSettings={updateSettings}
-        onExportBackup={() => {
-          handleExportFullBackup();
-          showToast('Exported Memoria backup');
-        }}
-        onRestoreBackup={(f) => void handleRestoreBackup(f)}
-        onEmptyTrash={() => {
-          void emptyTrash().then(() => showToast('Trash emptied'));
-        }}
-        onClose={() => setSettingsOpen(false)}
-      />
+        {settingsOpen && (
+          <SettingsView
+            open={settingsOpen}
+            settings={settings}
+            systemFonts={systemFonts}
+            trashedCount={trashedPages.length}
+            onUpdateSettings={updateSettings}
+            onExportBackup={() => {
+              handleExportFullBackup();
+              showToast('Exported Memoria backup');
+            }}
+            onRestoreBackup={(f) => void handleRestoreBackup(f)}
+            onEmptyTrash={() => {
+              void emptyTrash().then(() => showToast('Trash emptied'));
+            }}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
 
-      <VersionHistoryModal
-        open={historyOpen}
-        page={selectedPage}
-        versions={pageVersions}
-        onSaveSnapshot={(p) => {
-          savePageSnapshot(p);
-          showToast('Saved timestamped snapshot');
-        }}
-        onRestoreVersion={(v) => {
-          restorePageVersion(v);
-          showToast('Restored version snapshot');
-        }}
-        onClose={() => setHistoryOpen(false)}
-      />
+        {historyOpen && (
+          <VersionHistoryModal
+            open={historyOpen}
+            page={selectedPage}
+            versions={pageVersions}
+            onSaveSnapshot={(p) => {
+              savePageSnapshot(p);
+              showToast('Saved timestamped snapshot');
+            }}
+            onRestoreVersion={(v) => {
+              restorePageVersion(v);
+              showToast('Restored version snapshot');
+            }}
+            onClose={() => setHistoryOpen(false)}
+          />
+        )}
+      </Suspense>
 
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -86,8 +87,10 @@ export function PageEditor({
     query: string;
     position: { top: number; left: number };
   } | null>(null);
-  const [dragBlockIndex, setDragBlockIndex] = useState<number | null>(null);
   const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
+  const dragBlockIndexRef = useRef<number | null>(null);
+  const blocksRef = useRef(page.blocks);
+  blocksRef.current = page.blocks;
   const dragAnchorIndexRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -369,10 +372,14 @@ export function PageEditor({
     page.blocks.find((b) => b.id === activeBlockId) ?? page.blocks[0] ?? null;
   const activeFont = page.fontFamily || settings.defaultFont || 'Cormorant Garamond';
 
-  const wordCount = page.blocks.reduce((sum, b) => {
-    const plain = stripHtml(b.content).trim();
-    return sum + (plain ? plain.split(/\s+/).length : 0);
-  }, 0);
+  const wordCount = useMemo(
+    () =>
+      page.blocks.reduce((sum, b) => {
+        const plain = stripHtml(b.content).trim();
+        return sum + (plain ? plain.split(/\s+/).length : 0);
+      }, 0),
+    [page.blocks]
+  );
 
   let runningNumber = 0;
 
@@ -516,11 +523,13 @@ export function PageEditor({
                 onInsertAbove={() => insertBlockAbove(index)}
                 onDeleteBlock={() => deleteBlockAt(index)}
                 onFocusPrev={() => {
-                  if (index > 0) setFocusBlockId(page.blocks[index - 1].id);
+                  const blocks = blocksRef.current;
+                  if (index > 0 && blocks[index - 1]) setFocusBlockId(blocks[index - 1].id);
                 }}
                 onFocusNext={() => {
-                  if (index < page.blocks.length - 1) {
-                    setFocusBlockId(page.blocks[index + 1].id);
+                  const blocks = blocksRef.current;
+                  if (index < blocks.length - 1 && blocks[index + 1]) {
+                    setFocusBlockId(blocks[index + 1].id);
                   }
                 }}
                 onOpenSlash={(rect, query) =>
@@ -533,22 +542,25 @@ export function PageEditor({
                     },
                   })
                 }
-                onCloseSlash={() => {
-                  if (slashState?.blockId === block.id) setSlashState(null);
+                onCloseSlash={() =>
+                  setSlashState((prev) => (prev?.blockId === block.id ? null : prev))
+                }
+                onDragStartBlock={(idx) => {
+                  dragBlockIndexRef.current = idx;
                 }}
-                onDragStartBlock={(idx) => setDragBlockIndex(idx)}
                 onDropBlock={(targetIdx) => {
-                  if (dragBlockIndex === null || dragBlockIndex === targetIdx) return;
+                  const fromIdx = dragBlockIndexRef.current;
+                  if (fromIdx === null || fromIdx === targetIdx) return;
                   onUpdatePage(
                     (prev) => {
                       const next = [...prev.blocks];
-                      const [moved] = next.splice(dragBlockIndex, 1);
+                      const [moved] = next.splice(fromIdx, 1);
                       next.splice(targetIdx, 0, moved);
                       return { ...prev, blocks: next };
                     },
                     { forceSnapshot: true }
                   );
-                  setDragBlockIndex(null);
+                  dragBlockIndexRef.current = null;
                 }}
                 onPickAsset={(kind) => {
                   setPendingAssetTarget({ blockId: block.id, kind });

@@ -1,5 +1,9 @@
 import {
+  lazy,
+  memo,
+  Suspense,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -24,26 +28,34 @@ import {
 import type { Block, BlockType, Page, StoredAsset } from '../../types/memoria.ts';
 import { formatBytes, stripHtml } from '../../utils/assetHelpers.ts';
 import { findFlaggedWords, ignoreSpellWord } from '../../utils/spellcheck.ts';
-import { ImageDrawModal } from './ImageDrawModal.tsx';
 
-// Shared map so all blocks contribute spellcheck ranges into one CSS Highlight
+const ImageDrawModal = lazy(() =>
+  import('./ImageDrawModal.tsx').then((m) => ({ default: m.ImageDrawModal }))
+);
+
+// Shared map so all blocks contribute spellcheck ranges into one CSS Highlight, batched per animation frame
 const spellHighlightMap = new Map<string, Range[]>();
+let spellSyncRaf: number | null = null;
 
 function syncGlobalSpellHighlight() {
-  const g = globalThis as unknown as {
-    CSS?: { highlights?: Map<string, Set<Range>> };
-    Highlight?: new (...ranges: Range[]) => Set<Range>;
-  };
-  if (!g.CSS?.highlights || !g.Highlight) return;
-  const allRanges: Range[] = [];
-  for (const ranges of spellHighlightMap.values()) {
-    allRanges.push(...ranges);
-  }
-  if (allRanges.length === 0) {
-    g.CSS.highlights.delete('memoria-spell');
-  } else {
-    g.CSS.highlights.set('memoria-spell', new g.Highlight(...allRanges));
-  }
+  if (spellSyncRaf !== null) return;
+  spellSyncRaf = window.requestAnimationFrame(() => {
+    spellSyncRaf = null;
+    const g = globalThis as unknown as {
+      CSS?: { highlights?: Map<string, Set<Range>> };
+      Highlight?: new (...ranges: Range[]) => Set<Range>;
+    };
+    if (!g.CSS?.highlights || !g.Highlight) return;
+    const allRanges: Range[] = [];
+    for (const ranges of spellHighlightMap.values()) {
+      allRanges.push(...ranges);
+    }
+    if (allRanges.length === 0) {
+      g.CSS.highlights.delete('memoria-spell');
+    } else {
+      g.CSS.highlights.set('memoria-spell', new g.Highlight(...allRanges));
+    }
+  });
 }
 
 interface BlockItemProps {
@@ -87,7 +99,7 @@ const MARKDOWN_TRIGGERS: { prefix: string; type: BlockType }[] = [
   { prefix: '--- ', type: 'divider' },
 ];
 
-export function BlockItem({
+function BlockItemInner({
   block,
   index,
   listNumber,
@@ -305,12 +317,22 @@ export function BlockItem({
     block.type !== 'code' &&
     block.type !== 'divider' &&
     block.type !== 'image' &&
-    block.type !== 'file';
-  const flaggedWords = isSpellCheckable
-    ? findFlaggedWords(stripHtml(block.content))
-    : [];
+    block.type !== 'file' &&
+    block.type !== 'page_link';
+  const flaggedWords = useMemo(
+    () => (isSpellCheckable ? findFlaggedWords(stripHtml(block.content)) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isSpellCheckable, block.content, spellTick]
+  );
 
-  // Register inline red dotted underline ranges via CSS Custom Highlight API
+  // Cleanup hover close timer on unmount
+  useEffect(() => {
+    return () => {
+      if (spellCloseTimerRef.current) window.clearTimeout(spellCloseTimerRef.current);
+    };
+  }, []);
+
+  // Register inline red dotted underline ranges via CSS Custom Highlight API (debounced during typing)
   useEffect(() => {
     const el = editableRef.current;
     if (!el || flaggedWords.length === 0) {
@@ -319,31 +341,35 @@ export function BlockItem({
       return;
     }
 
-    const flaggedSet = new Set(flaggedWords.map((w) => w.word.toLowerCase()));
-    const ranges: Range[] = [];
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    let node: Node | null;
-    while ((node = walker.nextNode())) {
-      const text = node.textContent || '';
-      const regex = /[A-Za-z']+/g;
-      let match: RegExpExecArray | null;
-      while ((match = regex.exec(text)) !== null) {
-        if (flaggedSet.has(match[0].toLowerCase())) {
-          const r = document.createRange();
-          r.setStart(node, match.index);
-          r.setEnd(node, match.index + match[0].length);
-          ranges.push(r);
+    const timer = window.setTimeout(() => {
+      const flaggedSet = new Set(flaggedWords.map((w) => w.word.toLowerCase()));
+      const ranges: Range[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        const text = node.textContent || '';
+        const regex = /[A-Za-z']+/g;
+        let match: RegExpExecArray | null;
+        while ((match = regex.exec(text)) !== null) {
+          if (flaggedSet.has(match[0].toLowerCase())) {
+            const r = document.createRange();
+            r.setStart(node, match.index);
+            r.setEnd(node, match.index + match[0].length);
+            ranges.push(r);
+          }
         }
       }
-    }
 
-    spellHighlightMap.set(block.id, ranges);
-    syncGlobalSpellHighlight();
+      spellHighlightMap.set(block.id, ranges);
+      syncGlobalSpellHighlight();
+    }, 180);
+
     return () => {
+      window.clearTimeout(timer);
       spellHighlightMap.delete(block.id);
       syncGlobalSpellHighlight();
     };
-  }, [block.id, block.content, block.type, flaggedWords.length, spellTick]);
+  }, [block.id, block.content, block.type, flaggedWords]);
 
   const scheduleSpellClose = () => {
     if (spellCloseTimerRef.current) window.clearTimeout(spellCloseTimerRef.current);
@@ -483,7 +509,7 @@ export function BlockItem({
           onClick={() => onInsertBelow('paragraph')}
           title="Add block below"
           aria-label="Add block below"
-          className="memoria-hover-row flex h-5 w-5 items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          className="memoria-hover flex h-5 w-5 items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
         </button>
@@ -648,13 +674,17 @@ export function BlockItem({
                     )}
                   </button>
                 </div>
-                <ImageDrawModal
-                  open={drawOpen}
-                  imageUrl={asset.dataUrl}
-                  fileName={block.fileName || asset.name}
-                  onSave={onReplaceImage}
-                  onClose={() => setDrawOpen(false)}
-                />
+                {drawOpen && (
+                  <Suspense fallback={null}>
+                    <ImageDrawModal
+                      open={drawOpen}
+                      imageUrl={asset.dataUrl}
+                      fileName={block.fileName || asset.name}
+                      onSave={onReplaceImage}
+                      onClose={() => setDrawOpen(false)}
+                    />
+                  </Suspense>
+                )}
               </div>
             ) : (
               <button
@@ -934,3 +964,16 @@ export function BlockItem({
     </div>
   );
 }
+
+export const BlockItem = memo(
+  BlockItemInner,
+  (prev, next) =>
+    prev.block === next.block &&
+    prev.index === next.index &&
+    prev.listNumber === next.listNumber &&
+    prev.asset === next.asset &&
+    prev.isSelected === next.isSelected &&
+    prev.shouldFocus === next.shouldFocus &&
+    prev.currentPageId === next.currentPageId &&
+    (prev.block.type !== 'page_link' || prev.allPages === next.allPages)
+);

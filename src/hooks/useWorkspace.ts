@@ -640,15 +640,28 @@ export function useWorkspace(sort: SortConfig) {
         folders: stateRef.current.folders,
         tabs: stateRef.current.tabs,
       };
-      // Sync restored pages/folders to IndexedDB and Rust backend
+      // Diff against current snapshot so undo only persists changed items
+      const currentPageById = new Map(current.pages.map((p) => [p.id, p]));
+      const prevPageIds = new Set(previous.pages.map((p) => p.id));
       for (const p of previous.pages) {
-        void putPage(p);
-        if (!p.isArchived) void syncNoteToBackend(p, previous.folders);
-        else void trashItemOnBackend(p.id);
+        if (currentPageById.get(p.id) !== p) {
+          void putPage(p);
+          if (!p.isArchived) void syncNoteToBackend(p, previous.folders);
+          else void trashItemOnBackend(p.id);
+        }
       }
+      for (const p of current.pages) {
+        if (!prevPageIds.has(p.id)) {
+          void deletePageFromDb(p.id);
+          void trashItemOnBackend(p.id);
+        }
+      }
+      const currentFolderById = new Map(current.folders.map((f) => [f.id, f]));
       for (const f of previous.folders) {
-        void putFolder(f);
-        void createFolderOnBackend(buildFolderPath(f.id, previous.folders));
+        if (currentFolderById.get(f.id) !== f) {
+          void putFolder(f);
+          void createFolderOnBackend(buildFolderPath(f.id, previous.folders));
+        }
       }
       setPages(previous.pages);
       setFolders(previous.folders);
@@ -670,14 +683,27 @@ export function useWorkspace(sort: SortConfig) {
         folders: stateRef.current.folders,
         tabs: stateRef.current.tabs,
       };
+      const currentPageById = new Map(current.pages.map((p) => [p.id, p]));
+      const nextPageIds = new Set(next.pages.map((p) => p.id));
       for (const p of next.pages) {
-        void putPage(p);
-        if (!p.isArchived) void syncNoteToBackend(p, next.folders);
-        else void trashItemOnBackend(p.id);
+        if (currentPageById.get(p.id) !== p) {
+          void putPage(p);
+          if (!p.isArchived) void syncNoteToBackend(p, next.folders);
+          else void trashItemOnBackend(p.id);
+        }
       }
+      for (const p of current.pages) {
+        if (!nextPageIds.has(p.id)) {
+          void deletePageFromDb(p.id);
+          void trashItemOnBackend(p.id);
+        }
+      }
+      const currentFolderById = new Map(current.folders.map((f) => [f.id, f]));
       for (const f of next.folders) {
-        void putFolder(f);
-        void createFolderOnBackend(buildFolderPath(f.id, next.folders));
+        if (currentFolderById.get(f.id) !== f) {
+          void putFolder(f);
+          void createFolderOnBackend(buildFolderPath(f.id, next.folders));
+        }
       }
       setPages(next.pages);
       setFolders(next.folders);
