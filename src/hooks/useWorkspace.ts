@@ -89,7 +89,7 @@ export function useWorkspace(sort: SortConfig) {
   const [versions, setVersions] = useState<PageVersion[]>([]);
   const [tabs, setTabs] = useState<TabSession>(() => loadTabSession());
   const [loading, setLoading] = useState(true);
-  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
+  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved');
 
   // Unified document + filesystem undo/redo stack
   const [history, setHistory] = useState<{
@@ -316,10 +316,15 @@ export function useWorkspace(sort: SortConfig) {
         void Promise.all([
           putPage(page),
           syncNoteToBackend(page, currentFolders),
-        ]).then(() => {
-          setSaveStatus('saved');
-          scheduleAutoSnapshot(page);
-        });
+        ])
+          .then(() => {
+            setSaveStatus('saved');
+            scheduleAutoSnapshot(page);
+          })
+          .catch((err) => {
+            console.warn('[Memoria] Failed to save page:', err);
+            setSaveStatus('error');
+          });
       };
       if (immediate) {
         flush();
@@ -334,11 +339,21 @@ export function useWorkspace(sort: SortConfig) {
   useEffect(() => {
     const writes = pendingWritesRef.current;
     const snapshotTimers = snapshotTimersRef.current;
-    return () => {
+    const flushAll = () => {
       for (const entry of writes.values()) {
         window.clearTimeout(entry.timer);
         entry.flush();
       }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushAll();
+    };
+    window.addEventListener('pagehide', flushAll);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushAll);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flushAll();
       for (const timer of snapshotTimers.values()) {
         window.clearTimeout(timer);
       }
@@ -534,6 +549,10 @@ export function useWorkspace(sort: SortConfig) {
   const restorePage = useCallback(
     (id: string) => {
       pushSnapshot();
+      const target = stateRef.current.pages.find((p) => p.id === id);
+      const targetFolder = target?.folderId
+        ? buildFolderPath(target.folderId, stateRef.current.folders)
+        : '';
       const now = new Date().toISOString();
       setPages((prev) =>
         prev.map((p) => {
@@ -543,7 +562,7 @@ export function useWorkspace(sort: SortConfig) {
           return next;
         })
       );
-      void restoreItemOnBackend(id);
+      void restoreItemOnBackend(id, undefined, targetFolder || undefined);
     },
     [persistPage, pushSnapshot]
   );
@@ -631,90 +650,50 @@ export function useWorkspace(sort: SortConfig) {
     [pushSnapshot]
   );
 
-  const undo = useCallback(() => {
+  const applyHistory = useCallback((direction: 'undo' | 'redo') => {
     setHistory((h) => {
-      if (h.past.length === 0) return h;
-      const previous = h.past[h.past.length - 1];
+      const stack = direction === 'undo' ? h.past : h.future;
+      if (stack.length === 0) return h;
+      const target = stack[stack.length - 1];
       const current: WorkspaceSnapshot = {
         pages: stateRef.current.pages,
         folders: stateRef.current.folders,
         tabs: stateRef.current.tabs,
       };
-      // Diff against current snapshot so undo only persists changed items
       const currentPageById = new Map(current.pages.map((p) => [p.id, p]));
-      const prevPageIds = new Set(previous.pages.map((p) => p.id));
-      for (const p of previous.pages) {
+      const targetPageIds = new Set(target.pages.map((p) => p.id));
+      for (const p of target.pages) {
         if (currentPageById.get(p.id) !== p) {
           void putPage(p);
-          if (!p.isArchived) void syncNoteToBackend(p, previous.folders);
+          if (!p.isArchived) void syncNoteToBackend(p, target.folders);
           else void trashItemOnBackend(p.id);
         }
       }
       for (const p of current.pages) {
-        if (!prevPageIds.has(p.id)) {
+        if (!targetPageIds.has(p.id)) {
           void deletePageFromDb(p.id);
           void trashItemOnBackend(p.id);
         }
       }
       const currentFolderById = new Map(current.folders.map((f) => [f.id, f]));
-      for (const f of previous.folders) {
+      for (const f of target.folders) {
         if (currentFolderById.get(f.id) !== f) {
           void putFolder(f);
-          void createFolderOnBackend(buildFolderPath(f.id, previous.folders));
+          void createFolderOnBackend(buildFolderPath(f.id, target.folders));
         }
       }
-      setPages(previous.pages);
-      setFolders(previous.folders);
-      setTabs(previous.tabs);
+      setPages(target.pages);
+      setFolders(target.folders);
+      setTabs(target.tabs);
       lastCoalesceRef.current = null;
-      return {
-        past: h.past.slice(0, -1),
-        future: [...h.future, current],
-      };
+      return direction === 'undo'
+        ? { past: h.past.slice(0, -1), future: [...h.future, current] }
+        : { past: [...h.past, current], future: h.future.slice(0, -1) };
     });
   }, []);
 
-  const redo = useCallback(() => {
-    setHistory((h) => {
-      if (h.future.length === 0) return h;
-      const next = h.future[h.future.length - 1];
-      const current: WorkspaceSnapshot = {
-        pages: stateRef.current.pages,
-        folders: stateRef.current.folders,
-        tabs: stateRef.current.tabs,
-      };
-      const currentPageById = new Map(current.pages.map((p) => [p.id, p]));
-      const nextPageIds = new Set(next.pages.map((p) => p.id));
-      for (const p of next.pages) {
-        if (currentPageById.get(p.id) !== p) {
-          void putPage(p);
-          if (!p.isArchived) void syncNoteToBackend(p, next.folders);
-          else void trashItemOnBackend(p.id);
-        }
-      }
-      for (const p of current.pages) {
-        if (!nextPageIds.has(p.id)) {
-          void deletePageFromDb(p.id);
-          void trashItemOnBackend(p.id);
-        }
-      }
-      const currentFolderById = new Map(current.folders.map((f) => [f.id, f]));
-      for (const f of next.folders) {
-        if (currentFolderById.get(f.id) !== f) {
-          void putFolder(f);
-          void createFolderOnBackend(buildFolderPath(f.id, next.folders));
-        }
-      }
-      setPages(next.pages);
-      setFolders(next.folders);
-      setTabs(next.tabs);
-      lastCoalesceRef.current = null;
-      return {
-        past: [...h.past, current],
-        future: h.future.slice(0, -1),
-      };
-    });
-  }, []);
+  const undo = useCallback(() => applyHistory('undo'), [applyHistory]);
+  const redo = useCallback(() => applyHistory('redo'), [applyHistory]);
 
   const savePageSnapshot = useCallback((page: Page) => {
     const version: PageVersion = {
@@ -750,11 +729,21 @@ export function useWorkspace(sort: SortConfig) {
     return asset;
   }, []);
 
+  const syncBackupToBackend = useCallback((targetPages: Page[], targetFolders: Folder[]) => {
+    void Promise.all([
+      ...targetFolders.map((f) => createFolderOnBackend(buildFolderPath(f.id, targetFolders))),
+      ...targetPages.map((p) =>
+        p.isArchived ? trashItemOnBackend(p.id) : syncNoteToBackend(p, targetFolders)
+      ),
+    ]);
+  }, []);
+
   const restoreWorkspace = useCallback(async (backup: MemoriaBackup) => {
     await Promise.all([
       clearStore('pages'),
       clearStore('folders'),
       clearStore('assets'),
+      clearStore('versions'),
     ]);
     await Promise.all([
       ...backup.pages.map((p) => putPage(p)),
@@ -766,8 +755,11 @@ export function useWorkspace(sort: SortConfig) {
     setPages(backup.pages);
     setFolders(backup.folders);
     setAssetsById(assetMap);
+    setVersions([]);
+    setHistory({ past: [], future: [] });
     setTabs({ openTabIds: [], activeTabId: 'home', closedTabIds: [] });
-  }, []);
+    syncBackupToBackend(backup.pages, backup.folders);
+  }, [syncBackupToBackend]);
 
   const mergeWorkspace = useCallback(async (backup: MemoriaBackup) => {
     const pageMap = new Map(stateRef.current.pages.map((p) => [p.id, p]));
@@ -788,8 +780,9 @@ export function useWorkspace(sort: SortConfig) {
       ...backup.folders.map((f) => putFolder(f)),
       ...backup.assets.map((a) => putAsset(a)),
     ]);
+    syncBackupToBackend(backup.pages, mergedFolders);
     return { pages: backup.pages.length };
-  }, []);
+  }, [syncBackupToBackend]);
 
   return {
     loading,

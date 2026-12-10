@@ -8,7 +8,14 @@ export function formatBytes(bytes: number): string {
   return `${val >= 10 || exp === 0 ? Math.round(val) : val.toFixed(1)} ${units[exp]}`;
 }
 
+export const MAX_ASSET_BYTES = 15 * 1024 * 1024;
+
 export function readFileAsAsset(file: File): Promise<StoredAsset> {
+  if (file.size > MAX_ASSET_BYTES) {
+    return Promise.reject(
+      new Error(`File "${file.name}" (${formatBytes(file.size)}) exceeds the ${formatBytes(MAX_ASSET_BYTES)} attachment limit.`)
+    );
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

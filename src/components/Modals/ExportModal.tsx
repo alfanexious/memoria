@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Code2, FileArchive, FileText, Printer, X } from 'lucide-react';
 import { useDialogModal } from '../../hooks/useDialogModal.ts';
 import type { Page, StoredAsset } from '../../types/memoria.ts';
@@ -6,13 +7,14 @@ import {
   pageToHtmlDocument,
   pageToMarkdown,
   pageToPlainText,
+  sanitizeFileName,
 } from '../../utils/exporters.ts';
 
 interface ExportModalProps {
   open: boolean;
   page: Page | null;
   assetsById: Record<string, StoredAsset>;
-  onExportFullBackup: () => void;
+  onExportFullBackup: (baseName?: string) => void;
   onClose: () => void;
   onToast: (msg: string) => void;
 }
@@ -25,12 +27,11 @@ export function ExportModal({
   onClose,
   onToast,
 }: ExportModalProps) {
-  const dialogRef = useDialogModal(open);
-
-  const slug = (page?.title.trim() || 'untitled')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+  const defaultName = page
+    ? page.title.trim() || 'untitled'
+    : `memoria-backup-${new Date().toISOString().slice(0, 10)}`;
+  const [fileName, setFileName] = useState(defaultName);
+  const dialogRef = useDialogModal(open, () => setFileName(defaultName));
 
   const closeAndNotify = (msg?: string) => {
     dialogRef.current?.close();
@@ -61,7 +62,6 @@ export function ExportModal({
         </div>
         <button
           type="button"
-          autoFocus
           onClick={() => dialogRef.current?.close()}
           aria-label="Close export dialog"
           className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
@@ -70,14 +70,30 @@ export function ExportModal({
         </button>
       </div>
 
-      <div className="mt-4 space-y-1.5">
+      <label className="mt-4 block">
+        <span className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
+          File name
+        </span>
+        <input
+          type="text"
+          autoFocus
+          value={fileName}
+          onChange={(e) => setFileName(e.target.value)}
+          placeholder={defaultName}
+          aria-label="File name"
+          className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--text-muted)] focus:outline-none"
+        />
+      </label>
+
+      <div className="mt-3 space-y-1.5">
         {page && (
           <>
             <button
               type="button"
               onClick={() => {
-                downloadFile(`${slug || 'page'}.md`, pageToMarkdown(page), 'text/markdown;charset=utf-8');
-                closeAndNotify('Saved Markdown (.md)');
+                const name = sanitizeFileName(fileName, 'page', '.md');
+                downloadFile(`${name}.md`, pageToMarkdown(page), 'text/markdown;charset=utf-8');
+                closeAndNotify(`Saved ${name}.md`);
               }}
               className="flex w-full items-center justify-between rounded-md border border-[var(--border-hairline)] px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
             >
@@ -91,12 +107,13 @@ export function ExportModal({
             <button
               type="button"
               onClick={() => {
+                const name = sanitizeFileName(fileName, 'page', '.html');
                 downloadFile(
-                  `${slug || 'page'}.html`,
+                  `${name}.html`,
                   pageToHtmlDocument(page, assetsById),
                   'text/html;charset=utf-8'
                 );
-                closeAndNotify('Saved HTML (.html)');
+                closeAndNotify(`Saved ${name}.html`);
               }}
               className="flex w-full items-center justify-between rounded-md border border-[var(--border-hairline)] px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
             >
@@ -110,8 +127,9 @@ export function ExportModal({
             <button
               type="button"
               onClick={() => {
-                downloadFile(`${slug || 'page'}.txt`, pageToPlainText(page), 'text/plain;charset=utf-8');
-                closeAndNotify('Saved Plain Text (.txt)');
+                const name = sanitizeFileName(fileName, 'page', '.txt');
+                downloadFile(`${name}.txt`, pageToPlainText(page), 'text/plain;charset=utf-8');
+                closeAndNotify(`Saved ${name}.txt`);
               }}
               className="flex w-full items-center justify-between rounded-md border border-[var(--border-hairline)] px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
             >
@@ -125,6 +143,16 @@ export function ExportModal({
             <button
               type="button"
               onClick={() => {
+                const pdfName = sanitizeFileName(fileName, 'page', '.pdf');
+                const prevTitle = document.title;
+                document.title = pdfName;
+                window.addEventListener(
+                  'afterprint',
+                  () => {
+                    document.title = prevTitle;
+                  },
+                  { once: true }
+                );
                 dialogRef.current?.close();
                 requestAnimationFrame(() => window.print());
               }}
@@ -142,8 +170,10 @@ export function ExportModal({
         <button
           type="button"
           onClick={() => {
-            onExportFullBackup();
-            closeAndNotify('Saved Memoria full backup (.json)');
+            const fallback = `memoria-backup-${new Date().toISOString().slice(0, 10)}`;
+            const name = sanitizeFileName(fileName, fallback, '.json');
+            onExportFullBackup(name);
+            closeAndNotify(`Saved ${name}.json`);
           }}
           className="flex w-full items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
         >

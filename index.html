@@ -3,26 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="color-scheme" content="light dark" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' ws: wss:" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' ws: wss:" />
 
-    <script>
-      try {
-        var raw = localStorage.getItem('memoria_settings_v2');
-        var parsed = raw ? JSON.parse(raw) : null;
-        var theme = parsed && parsed.theme;
-        var style = parsed && parsed.themeStyle === 'dune' ? 'dune' : 'default';
-        if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-          document.querySelector('meta[name="color-scheme"]').content = 'dark';
-          document.documentElement.classList.add('dark');
-          document.documentElement.dataset.mode = 'dark';
-        } else {
-          document.querySelector('meta[name="color-scheme"]').content = 'light';
-          document.documentElement.dataset.mode = 'light';
-        }
-        document.documentElement.dataset.theme = style;
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
     <title>Memoria</title>
   </head>
   <body>

@@ -58,24 +58,66 @@ fn workspace_root() -> PathBuf {
     base.join("Memoria")
 }
 
+fn validate_id(id: &str) -> Result<&str, String> {
+    if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") || id.contains('\0') {
+        return Err("Invalid item id".to_string());
+    }
+    Ok(id)
+}
+
+fn system_time_to_iso(time: SystemTime) -> String {
+    let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let days = (secs / 86_400) as i64 + 719_468;
+    let rem = secs % 86_400;
+    let era = days.div_euclid(146_097);
+    let doe = days.rem_euclid(146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + if m <= 2 { 1 } else { 0 };
+    format!(
+        "{year:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
+}
+
 fn validate_within_workspace(user_path: &str) -> Result<PathBuf, String> {
     let rel = Path::new(user_path);
     for comp in rel.components() {
-        match comp {
+        if matches!(
+            comp,
             std::path::Component::ParentDir
-            | std::path::Component::RootDir
-            | std::path::Component::Prefix(_) => {
-                return Err("Path escapes workspace root".to_string());
-            }
-            _ => {}
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_)
+        ) {
+            return Err("Path escapes workspace root".to_string());
         }
     }
     let root = workspace_root();
+    ensure_workspace_dirs(&root)?;
+    let canon_root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
     let resolved = root.join(rel);
-    let canonical = std::fs::canonicalize(&resolved).unwrap_or(resolved);
-    let canon_root = std::fs::canonicalize(&root).unwrap_or(root);
+
+    let mut ancestor = resolved.as_path();
+    let mut tail = Vec::new();
+    while !ancestor.exists() {
+        let Some(name) = ancestor.file_name() else {
+            return Err("Path escapes workspace root".to_string());
+        };
+        tail.push(name.to_os_string());
+        ancestor = ancestor.parent().ok_or_else(|| "Path escapes workspace root".to_string())?;
+    }
+    let mut canonical = std::fs::canonicalize(ancestor).map_err(|e| e.to_string())?;
     if !canonical.starts_with(&canon_root) {
         return Err("Path escapes workspace root".to_string());
+    }
+    for seg in tail.into_iter().rev() {
+        canonical.push(seg);
     }
     Ok(canonical)
 }
@@ -162,6 +204,11 @@ fn parse_note_file(path: &Path, root: &Path) -> Option<NoteFilePayload> {
         .map(|l| l.trim_start_matches("# ").trim().to_string())
         .unwrap_or(stem);
 
+    let mtime_iso = fs::metadata(path)
+        .and_then(|m| m.modified())
+        .map(system_time_to_iso)
+        .unwrap_or_default();
+
     Some(NoteFilePayload {
         id: default_id,
         title,
@@ -170,8 +217,8 @@ fn parse_note_file(path: &Path, root: &Path) -> Option<NoteFilePayload> {
         blocks_json: "[]".to_string(),
         is_pinned: false,
         font_family: None,
-        created_at: String::new(),
-        updated_at: String::new(),
+        created_at: mtime_iso.clone(),
+        updated_at: mtime_iso,
     })
 }
 
@@ -264,6 +311,7 @@ fn read_workspace() -> Result<WorkspacePayload, String> {
 
 #[tauri::command]
 fn write_note(note: NoteFilePayload) -> Result<(), String> {
+    validate_id(&note.id)?;
     let root = workspace_root();
     ensure_workspace_dirs(&root)?;
     mark_self_write();
@@ -308,13 +356,13 @@ fn rename_item(old_path: String, new_path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn trash_item(id: String, folder_path: Option<String>) -> Result<(), String> {
+    validate_id(&id)?;
     let root = workspace_root();
     ensure_workspace_dirs(&root)?;
     mark_self_write();
 
     if let Some(rel_folder) = folder_path {
-        validate_within_workspace(&rel_folder)?;
-        let src = root.join(&rel_folder);
+        let src = validate_within_workspace(&rel_folder)?;
         if src.exists() {
             let dest = root.join(".trash").join(format!("folder--{}", sanitize_name(&rel_folder)));
             fs::rename(src, dest).map_err(|e| e.to_string())?;
@@ -332,28 +380,41 @@ fn trash_item(id: String, folder_path: Option<String>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn restore_item(id: String, folder_path: Option<String>) -> Result<(), String> {
+fn restore_item(
+    id: String,
+    folder_path: Option<String>,
+    target_folder: Option<String>,
+) -> Result<(), String> {
+    validate_id(&id)?;
     let root = workspace_root();
     ensure_workspace_dirs(&root)?;
     mark_self_write();
 
     let trash_dir = root.join(".trash");
     if let Some(rel_folder) = folder_path {
-        validate_within_workspace(&rel_folder)?;
+        let dest = validate_within_workspace(&rel_folder)?;
         let src = trash_dir.join(format!("folder--{}", sanitize_name(&rel_folder)));
         if src.exists() {
-            let dest = root.join(rel_folder);
             fs::rename(src, dest).map_err(|e| e.to_string())?;
         }
         return Ok(());
     }
+
+    let dest_dir = match target_folder.filter(|s| !s.is_empty()) {
+        Some(tf) => {
+            let dir = validate_within_workspace(&tf)?;
+            fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            dir
+        }
+        None => root.clone(),
+    };
 
     let suffix = format!("--{id}.md");
     if let Ok(entries) = fs::read_dir(&trash_dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if name.ends_with(&suffix) {
-                fs::rename(entry.path(), root.join(name)).map_err(|e| e.to_string())?;
+                fs::rename(entry.path(), dest_dir.join(name)).map_err(|e| e.to_string())?;
                 break;
             }
         }
@@ -363,6 +424,7 @@ fn restore_item(id: String, folder_path: Option<String>) -> Result<(), String> {
 
 #[tauri::command]
 fn permanently_delete_item(id: String) -> Result<(), String> {
+    validate_id(&id)?;
     let root = workspace_root();
     ensure_workspace_dirs(&root)?;
     mark_self_write();
@@ -411,8 +473,18 @@ fn shutdown_dev_server(app: AppHandle) -> Result<(), String> {
     if let Some(path) = pid_file {
         if let Ok(pid_str) = fs::read_to_string(&path) {
             let pid = pid_str.trim();
-            if !pid.is_empty() {
-                let _ = Command::new("kill").args(["-TERM", pid]).status();
+            if !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) {
+                let is_dev_proc = Command::new("ps")
+                    .args(["-p", pid, "-o", "command="])
+                    .output()
+                    .map(|out| {
+                        let cmd = String::from_utf8_lossy(&out.stdout).to_lowercase();
+                        out.status.success() && (cmd.contains("vite") || cmd.contains("node") || cmd.contains("memoria"))
+                    })
+                    .unwrap_or(false);
+                if is_dev_proc {
+                    let _ = Command::new("kill").args(["-TERM", pid]).status();
+                }
             }
         }
         let _ = fs::remove_file(path);

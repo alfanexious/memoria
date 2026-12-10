@@ -63,6 +63,11 @@ function getExcerpt(page: Page): string {
   return parts.join(' ').slice(0, 140) || 'Empty note…';
 }
 
+type FolderModalState =
+  | { mode: 'create' }
+  | { mode: 'rename'; folderId: string; initialName: string }
+  | null;
+
 export function HomeView({
   pages,
   trashedPages,
@@ -84,14 +89,23 @@ export function HomeView({
 }: HomeViewProps) {
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [showTrash, setShowTrash] = useState(false);
-  const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const [newFolderName, setNewFolderName] = useState('');
+  const [folderModal, setFolderModal] = useState<FolderModalState>(null);
+  const [folderNameInput, setFolderNameInput] = useState('');
   const [pageMenuId, setPageMenuId] = useState<string | null>(null);
-  const folderDialogRef = useDialogModal(newFolderOpen, () => setNewFolderName(''));
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const folderDialogRef = useDialogModal(folderModal !== null, () => setFolderNameInput(''));
   const importInputRef = useRef<HTMLInputElement>(null);
   const pageMenuRef = useRef<HTMLDivElement>(null);
 
   useClickOutside(pageMenuRef, pageMenuId !== null, () => setPageMenuId(null));
+
+  const cardKeyHandler = (action: () => void) => (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      action();
+    }
+  };
 
   const visibleFolders = useMemo(
     () =>
@@ -164,7 +178,10 @@ export function HomeView({
             {!showTrash && (
               <button
                 type="button"
-                onClick={() => setNewFolderOpen(true)}
+                onClick={() => {
+                  setFolderNameInput('');
+                  setFolderModal({ mode: 'create' });
+                }}
                 className="memoria-hover inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--text-muted)]"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -262,8 +279,10 @@ export function HomeView({
                 return (
                   <article
                     key={folder.id}
+                    tabIndex={0}
                     onClick={() => setCurrentFolderId(folder.id)}
-                    className="memoria-card group relative flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 shadow-xs transition hover:border-[var(--text-muted)]"
+                    onKeyDown={cardKeyHandler(() => setCurrentFolderId(folder.id))}
+                    className="memoria-card group relative flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 shadow-xs transition hover:border-[var(--text-muted)] focus:border-[var(--text-muted)] focus:outline-none"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <FolderIcon
@@ -276,18 +295,22 @@ export function HomeView({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="font-ui text-[11px] text-[var(--text-muted)] group-hover:hidden">
+                      <span className="font-ui text-[11px] text-[var(--text-muted)] group-hover:hidden group-focus-within:hidden">
                         {count} {count === 1 ? 'note' : 'notes'}
                       </span>
                       <div
-                        className="hidden items-center gap-0.5 group-hover:flex"
+                        className="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           type="button"
                           onClick={() => {
-                            const next = window.prompt('Rename folder', folder.name);
-                            if (next && next.trim()) onRenameFolder(folder.id, next.trim());
+                            setFolderNameInput(folder.name);
+                            setFolderModal({
+                              mode: 'rename',
+                              folderId: folder.id,
+                              initialName: folder.name,
+                            });
                           }}
                           title="Rename folder"
                           aria-label={`Rename ${folder.name}`}
@@ -323,11 +346,13 @@ export function HomeView({
             {visiblePages.map((page) => (
               <article
                 key={page.id}
+                tabIndex={showTrash ? undefined : 0}
                 onClick={() => !showTrash && onOpenPage(page.id)}
+                onKeyDown={showTrash ? undefined : cardKeyHandler(() => onOpenPage(page.id))}
                 className={`memoria-card group relative flex min-h-[168px] flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs transition ${
                   pageMenuId === page.id ? 'z-30' : ''
                 } ${
-                  showTrash ? '' : 'cursor-pointer hover:border-[var(--text-muted)]'
+                  showTrash ? '' : 'cursor-pointer hover:border-[var(--text-muted)] focus:border-[var(--text-muted)] focus:outline-none'
                 }`}
               >
                 <div>
@@ -376,15 +401,28 @@ export function HomeView({
                         >
                           <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeletePagePermanently(page.id)}
-                          title="Delete permanently"
-                          aria-label="Delete permanently"
-                          className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-red-500"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        </button>
+                        {confirmDeleteId === page.id ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeletePagePermanently(page.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="rounded bg-red-600 px-2 py-0.5 text-[11px] font-medium text-white"
+                          >
+                            Confirm
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(page.id)}
+                            title="Delete permanently"
+                            aria-label="Delete permanently"
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-red-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </button>
+                        )}
                       </>
                     ) : (
                       <>
@@ -496,26 +534,30 @@ export function HomeView({
       <dialog
         ref={folderDialogRef}
         closedby="any"
-        aria-labelledby="new-folder-title"
-        onClose={() => setNewFolderOpen(false)}
+        aria-labelledby="folder-modal-title"
+        onClose={() => setFolderModal(null)}
         className="font-ui m-auto w-full max-w-sm rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 text-[var(--text-primary)] shadow-xl"
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const trimmed = newFolderName.trim();
-            if (!trimmed) return;
-            onCreateFolder(trimmed, currentFolderId);
-            setNewFolderOpen(false);
+            const trimmed = folderNameInput.trim();
+            if (!trimmed || !folderModal) return;
+            if (folderModal.mode === 'rename') {
+              onRenameFolder(folderModal.folderId, trimmed);
+            } else {
+              onCreateFolder(trimmed, currentFolderId);
+            }
+            setFolderModal(null);
           }}
         >
           <div className="mb-3 flex items-center justify-between">
-            <h2 id="new-folder-title" className="font-display text-xl font-normal">
-              New Folder
+            <h2 id="folder-modal-title" className="font-display text-xl font-normal">
+              {folderModal?.mode === 'rename' ? 'Rename Folder' : 'New Folder'}
             </h2>
             <button
               type="button"
-              onClick={() => setNewFolderOpen(false)}
+              onClick={() => setFolderModal(null)}
               aria-label="Close"
               className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
@@ -525,8 +567,8 @@ export function HomeView({
           <input
             type="text"
             autoFocus
-            value={newFolderName}
-            onChange={(e) => setNewFolderName(e.target.value)}
+            value={folderNameInput}
+            onChange={(e) => setFolderNameInput(e.target.value)}
             placeholder="Folder name…"
             aria-label="Folder name"
             className="mb-4 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--text-muted)] focus:outline-none"
@@ -534,17 +576,17 @@ export function HomeView({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setNewFolderOpen(false)}
+              onClick={() => setFolderModal(null)}
               className="memoria-hover rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={!newFolderName.trim()}
+              disabled={!folderNameInput.trim()}
               className="rounded-lg bg-[var(--text-primary)] px-3.5 py-1.5 text-xs font-medium text-[var(--bg-canvas)] transition hover:opacity-90 disabled:opacity-40"
             >
-              Create
+              {folderModal?.mode === 'rename' ? 'Save' : 'Create'}
             </button>
           </div>
         </form>

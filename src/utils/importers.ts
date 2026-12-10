@@ -25,6 +25,8 @@ function titleFromFile(fileName: string): string {
   return base || 'Imported note';
 }
 
+const BASE_ORIGIN = typeof window !== 'undefined' ? window.location.href : 'http://localhost';
+
 /** Serialize only allow-listed inline HTML; everything else becomes escaped text. */
 export function sanitizeInlineHtml(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeHtml(node.textContent ?? '');
@@ -33,7 +35,7 @@ export function sanitizeInlineHtml(node: Node): string {
   const children = Array.from(el.childNodes).map(sanitizeInlineHtml).join('');
   if (el.tagName === 'A') {
     try {
-      const url = new URL(el.getAttribute('href') ?? '', window.location.href);
+      const url = new URL(el.getAttribute('href') ?? '', BASE_ORIGIN);
       if (!LINK_PROTOCOLS.has(url.protocol)) return children;
       return `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer">${children}</a>`;
     } catch {
@@ -46,6 +48,37 @@ export function sanitizeInlineHtml(node: Node): string {
 
   const tag = el.tagName === 'STRIKE' ? 's' : el.tagName.toLowerCase();
   return `<${tag}>${children}</${tag}>`;
+}
+
+/** Sanitize an HTML fragment to allow-listed inline tags (browser DOMParser + Node fallback). */
+export function sanitizeHtmlString(raw: string): string {
+  if (!raw) return '';
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(raw, 'text/html');
+    return Array.from(doc.body.childNodes).map(sanitizeInlineHtml).join('');
+  }
+  return raw
+    .replace(/<(script|style|iframe|object|embed|svg|math)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(\/?)([a-z0-9-]+)([^>]*)>/gi, (_m, slash: string, rawTag: string, attrs: string) => {
+      const upper = rawTag.toUpperCase();
+      if (upper === 'A') {
+        if (slash) return '</a>';
+        const hrefMatch = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+        const rawHref = hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? '';
+        try {
+          const url = new URL(rawHref, BASE_ORIGIN);
+          if (LINK_PROTOCOLS.has(url.protocol)) {
+            return `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer">`;
+          }
+        } catch {}
+        return '<a>';
+      }
+      if (!INLINE_TAGS.has(upper)) return '';
+      if (upper === 'BR') return slash ? '' : '<br />';
+      const tag = upper === 'STRIKE' ? 's' : rawTag.toLowerCase();
+      return `<${slash}${tag}>`;
+    });
 }
 
 export function parseHtmlImport(html: string, fileName = ''): ParsedImport {

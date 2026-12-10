@@ -3,7 +3,7 @@ import test from 'node:test';
 import { legacyContentToBlocks } from '../db/migrateLegacy.ts';
 import type { Page } from '../types/memoria.ts';
 import { formatBytes, stripHtml } from './assetHelpers.ts';
-import { parseMarkdownImport, parsePlainTextImport } from './importers.ts';
+import { parseMarkdownImport, parsePlainTextImport, sanitizeHtmlString } from './importers.ts';
 import { findFlaggedWords } from './spellcheck.ts';
 import { planAutoSnapshot } from './versions.ts';
 import {
@@ -12,6 +12,7 @@ import {
   pageToMarkdown,
   pageToPlainText,
   parseFullBackupJson,
+  sanitizeFileName,
 } from './exporters.ts';
 
 const samplePage: Page = {
@@ -131,4 +132,41 @@ test('spellcheck avoids false positives on valid English or Indonesian text', ()
       ['refrence', ['reference']],
     ]
   );
+});
+
+test('sanitizeFileName cleans forbidden characters and duplicate extensions', () => {
+  assert.equal(sanitizeFileName('my/note: 1?', 'page'), 'my-note- 1');
+  assert.equal(sanitizeFileName('report.md', 'page', '.md'), 'report');
+  assert.equal(sanitizeFileName('  ...  ', 'page'), 'page');
+});
+
+test('sanitizeHtmlString strips scripts, event handlers, and unsafe links', () => {
+  const dirty = '<p>Hi <strong>there</strong><script>alert(1)</script><img src=x onerror=alert(2)><a href="javascript:alert(3)" onclick="x()">bad</a></p>';
+  const clean = sanitizeHtmlString(dirty);
+  assert.ok(!clean.includes('<script'));
+  assert.ok(!clean.includes('onerror'));
+  assert.ok(!clean.includes('javascript:'));
+  assert.ok(clean.includes('<strong>there</strong>'));
+});
+
+test('pageToHtmlDocument and parseFullBackupJson sanitize dangerous block HTML', () => {
+  const maliciousPage: Page = {
+    id: 'xss-1',
+    title: '<img src=x onerror=alert(1)>',
+    folderId: null,
+    blocks: [
+      { id: 'b1', type: 'paragraph', content: 'Hello <script>evil()</script><em>world</em>' },
+    ],
+    isPinned: false,
+    isArchived: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const html = pageToHtmlDocument(maliciousPage);
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(html.includes('<em>world</em>'));
+
+  const backup = parseFullBackupJson(createFullBackupJson([maliciousPage], [], []));
+  assert.ok(!backup.pages[0].blocks[0].content.includes('<script>'));
 });

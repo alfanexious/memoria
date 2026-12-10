@@ -36,6 +36,7 @@ export function SettingsView({
     estimatedBytes: number;
   } | null>(null);
   const [confirmTrash, setConfirmTrash] = useState(false);
+  const [pendingRestoreFile, setPendingRestoreFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -46,7 +47,7 @@ export function SettingsView({
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      onRestoreBackup(file);
+      setPendingRestoreFile(file);
       e.target.value = '';
     }
   };
@@ -226,14 +227,36 @@ export function SettingsView({
               <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
               Export Backup (.json)
             </button>
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="memoria-hover inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium"
-            >
-              <Upload className="h-3.5 w-3.5" strokeWidth={1.5} />
-              Restore Backup
-            </button>
+            {pendingRestoreFile ? (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRestoreBackup(pendingRestoreFile);
+                    setPendingRestoreFile(null);
+                  }}
+                  className="rounded bg-amber-600 px-3 py-1.5 text-xs font-medium text-white"
+                >
+                  Overwrite Workspace with “{pendingRestoreFile.name}”?
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingRestoreFile(null)}
+                  className="memoria-hover rounded border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="memoria-hover inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium"
+              >
+                <Upload className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Restore Backup
+              </button>
+            )}
             <input
               ref={fileRef}
               type="file"

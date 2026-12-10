@@ -1,5 +1,6 @@
 import type { AppSettings, Block, Folder, Page, StoredAsset } from '../types/memoria.ts';
 import { escapeHtml, formatBytes, stripHtml } from './assetHelpers.ts';
+import { sanitizeHtmlString } from './importers.ts';
 
 export interface MemoriaBackup {
   version: 1;
@@ -86,7 +87,7 @@ export function pageToHtmlDocument(
   const title = escapeHtml(page.title.trim() || 'Untitled');
   const body = page.blocks
     .map((b) => {
-      const content = b.content || '';
+      const content = sanitizeHtmlString(b.content || '');
       switch (b.type) {
         case 'h1':
           return `<h1>${content}</h1>`;
@@ -101,27 +102,28 @@ export function pageToHtmlDocument(
         case 'todo':
           return `<div class="todo"><input type="checkbox" ${b.checked ? 'checked' : ''} disabled /> <span class="${b.checked ? 'done' : ''}">${content}</span></div>`;
         case 'toggle':
-          return `<details${b.collapsed ? '' : ' open'}><summary>${content}</summary><p>${b.details || ''}</p></details>`;
+          return `<details${b.collapsed ? '' : ' open'}><summary>${content}</summary><p>${sanitizeHtmlString(b.details || '')}</p></details>`;
         case 'quote':
           return `<blockquote>${content}</blockquote>`;
         case 'callout':
           return `<div class="callout">${content}</div>`;
         case 'code':
-          return `<pre><code>${escapeHtml(stripHtml(content))}</code></pre>`;
+          return `<pre><code>${escapeHtml(stripHtml(b.content || ''))}</code></pre>`;
         case 'divider':
           return '<hr />';
         case 'image': {
           const asset = b.assetId ? assetsById[b.assetId] : undefined;
-          const src = asset?.dataUrl || '';
+          const rawSrc = asset?.dataUrl || '';
+          const safeSrc = /^data:image\/(png|jpe?g|gif|webp);base64,|blob:/i.test(rawSrc) ? escapeHtml(rawSrc) : '';
           const alt = escapeHtml(b.fileName || 'Image');
-          return src
-            ? `<figure><img src="${src}" alt="${alt}" />${b.fileName ? `<figcaption>${alt}</figcaption>` : ''}</figure>`
+          return safeSrc
+            ? `<figure><img src="${safeSrc}" alt="${alt}" />${b.fileName ? `<figcaption>${alt}</figcaption>` : ''}</figure>`
             : '';
         }
         case 'file':
           return `<div class="file-card">📎 ${escapeHtml(b.fileName || 'Attachment')} (${formatBytes(b.fileSize || 0)})</div>`;
         case 'page_link':
-          return `<p class="page-link">📄 ${escapeHtml(stripHtml(content) || 'Sub-page')}</p>`;
+          return `<p class="page-link">📄 ${escapeHtml(stripHtml(b.content || '') || 'Sub-page')}</p>`;
         default:
           return `<p>${content}</p>`;
       }
@@ -169,6 +171,30 @@ export function createFullBackupJson(
   return JSON.stringify(payload, null, 2);
 }
 
+function sanitizeBackupPage(raw: unknown): Page | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Partial<Page>;
+  if (typeof p.id !== 'string' || !p.id.trim()) return null;
+  const blocks: Block[] = Array.isArray(p.blocks)
+    ? p.blocks
+        .filter((b): b is Block => Boolean(b && typeof b === 'object' && typeof b.id === 'string' && typeof b.type === 'string'))
+        .map((b) => ({
+          ...b,
+          content: b.type === 'code' ? String(b.content ?? '') : sanitizeHtmlString(String(b.content ?? '')),
+          ...(b.details !== undefined ? { details: sanitizeHtmlString(String(b.details)) } : {}),
+        }))
+    : [];
+  const now = new Date().toISOString();
+  return {
+    ...p,
+    id: p.id,
+    title: typeof p.title === 'string' ? p.title : '',
+    blocks,
+    createdAt: typeof p.createdAt === 'string' ? p.createdAt : now,
+    updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : now,
+  };
+}
+
 export function parseFullBackupJson(rawText: string): MemoriaBackup {
   const parsed: unknown = JSON.parse(rawText);
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -179,13 +205,29 @@ export function parseFullBackupJson(rawText: string): MemoriaBackup {
     return {
       version: 1,
       exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
-      pages: obj.pages,
-      folders: Array.isArray(obj.folders) ? obj.folders : [],
-      assets: Array.isArray(obj.assets) ? obj.assets : [],
+      pages: obj.pages.map(sanitizeBackupPage).filter((p): p is Page => p !== null),
+      folders: Array.isArray(obj.folders)
+        ? obj.folders.filter((f): f is Folder => Boolean(f && typeof f === 'object' && typeof f.id === 'string'))
+        : [],
+      assets: Array.isArray(obj.assets)
+        ? obj.assets.filter((a): a is StoredAsset => Boolean(a && typeof a === 'object' && typeof a.id === 'string' && typeof a.dataUrl === 'string'))
+        : [],
       settings: obj.settings,
     };
   }
   throw new Error('Invalid Memoria backup file format.');
+}
+
+export function sanitizeFileName(raw: string, fallback: string, ext?: string): string {
+  let cleaned = raw.trim();
+  if (ext && cleaned.toLowerCase().endsWith(ext.toLowerCase())) {
+    cleaned = cleaned.slice(0, -ext.length);
+  }
+  cleaned = cleaned
+    .replace(/[/\\:*?"<>|]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[.\s-]+|[.\s-]+$/g, '');
+  return cleaned || fallback;
 }
 
 export function downloadFile(filename: string, content: string, mimeType: string): void {

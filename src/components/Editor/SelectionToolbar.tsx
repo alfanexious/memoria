@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Bold, Code, Highlighter, Italic, Strikethrough, Underline } from 'lucide-react';
+import { escapeHtml } from '../../utils/assetHelpers.ts';
 
 interface SelectionToolbarProps {
   containerRef: React.RefObject<HTMLElement | null>;
 }
+
+const TOOLBAR_ACTIONS = [
+  { id: 'bold', label: 'Bold', title: 'Bold (Cmd/Ctrl+B)', cmd: 'bold', Icon: Bold },
+  { id: 'italic', label: 'Italic', title: 'Italic (Cmd/Ctrl+I)', cmd: 'italic', Icon: Italic },
+  { id: 'underline', label: 'Underline', title: 'Underline (Cmd/Ctrl+U)', cmd: 'underline', Icon: Underline },
+  { id: 'strike', label: 'Strikethrough', title: 'Strikethrough', cmd: 'strikeThrough', Icon: Strikethrough },
+  { id: 'code', label: 'Inline code', title: 'Inline code', cmd: 'code', Icon: Code },
+  { id: 'highlight', label: 'Highlight', title: 'Highlight', cmd: 'hiliteColor', val: 'rgba(250, 204, 21, 0.28)', Icon: Highlighter },
+] as const;
 
 export function SelectionToolbar({ containerRef }: SelectionToolbarProps) {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
@@ -42,19 +52,19 @@ export function SelectionToolbar({ containerRef }: SelectionToolbarProps) {
 
   if (!coords) return null;
 
-  const applyCommand = (cmd: string, value?: string) => {
+  const handleAction = (cmd: string, value?: string) => {
+    if (cmd === 'code') {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return;
+      const safe = escapeHtml(sel.toString());
+      document.execCommand(
+        'insertHTML',
+        false,
+        `<code class="rounded bg-black/5 px-1 py-0.5 font-mono text-[0.88em] dark:bg-white/10">${safe}</code>`
+      );
+      return;
+    }
     document.execCommand(cmd, false, value);
-  };
-
-  const wrapInlineCode = () => {
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed) return;
-    const text = sel.toString();
-    document.execCommand(
-      'insertHTML',
-      false,
-      `<code class="rounded bg-black/5 px-1 py-0.5 font-mono text-[0.88em] dark:bg-white/10">${text}</code>`
-    );
   };
 
   return (
@@ -65,60 +75,18 @@ export function SelectionToolbar({ containerRef }: SelectionToolbarProps) {
       onMouseDown={(e) => e.preventDefault()}
       className="fixed z-40 flex items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-md no-print"
     >
-      <button
-        type="button"
-        onClick={() => applyCommand('bold')}
-        title="Bold (Cmd/Ctrl+B)"
-        aria-label="Bold"
-        className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-      >
-        <Bold className="h-3.5 w-3.5" strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        onClick={() => applyCommand('italic')}
-        title="Italic (Cmd/Ctrl+I)"
-        aria-label="Italic"
-        className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-      >
-        <Italic className="h-3.5 w-3.5" strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        onClick={() => applyCommand('underline')}
-        title="Underline (Cmd/Ctrl+U)"
-        aria-label="Underline"
-        className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-      >
-        <Underline className="h-3.5 w-3.5" strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        onClick={() => applyCommand('strikeThrough')}
-        title="Strikethrough"
-        aria-label="Strikethrough"
-        className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-      >
-        <Strikethrough className="h-3.5 w-3.5" strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        onClick={wrapInlineCode}
-        title="Inline code"
-        aria-label="Inline code"
-        className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-      >
-        <Code className="h-3.5 w-3.5" strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        onClick={() => applyCommand('hiliteColor', 'rgba(250, 204, 21, 0.28)')}
-        title="Highlight"
-        aria-label="Highlight"
-        className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-      >
-        <Highlighter className="h-3.5 w-3.5" strokeWidth={1.75} />
-      </button>
+      {TOOLBAR_ACTIONS.map(({ id, label, title, cmd, Icon, ...rest }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => handleAction(cmd, 'val' in rest ? rest.val : undefined)}
+          title={title}
+          aria-label={label}
+          className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+        >
+          <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+        </button>
+      ))}
     </div>
   );
 }

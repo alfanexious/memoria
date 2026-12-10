@@ -25,6 +25,7 @@ import {
   createFullBackupJson,
   downloadFile,
   parseFullBackupJson,
+  sanitizeFileName,
 } from './utils/exporters.ts';
 import { parseTextImport } from './utils/importers.ts';
 
@@ -93,8 +94,13 @@ export default function App() {
     setToast(null);
   }, []);
 
-  const handleExportFullBackup = () => {
+  const handleExportFullBackup = (customBaseName?: string) => {
     const date = new Date().toISOString().slice(0, 10);
+    const baseName = sanitizeFileName(
+      customBaseName ?? '',
+      `memoria-backup-${date}`,
+      '.json'
+    );
     const json = createFullBackupJson(
       pages,
       folders,
@@ -102,7 +108,7 @@ export default function App() {
       settings
     );
     downloadFile(
-      `memoria-backup-${date}.json`,
+      `${baseName}.json`,
       json,
       'application/json;charset=utf-8'
     );

@@ -60,79 +60,62 @@ async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Prom
   return invoke<T>(cmd, args);
 }
 
-export async function readWorkspaceFromBackend(): Promise<BackendWorkspace | null> {
+async function tauriSafe<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
   if (!isTauri()) return null;
   try {
-    return await tauriInvoke<BackendWorkspace>('read_workspace');
-  } catch {
+    return await tauriInvoke<T>(cmd, args);
+  } catch (err) {
+    console.warn(`[Memoria backend] ${cmd} failed:`, err);
     return null;
   }
 }
 
+export async function readWorkspaceFromBackend(): Promise<BackendWorkspace | null> {
+  return tauriSafe<BackendWorkspace>('read_workspace');
+}
+
 export async function syncNoteToBackend(page: Page, folders: Folder[]): Promise<void> {
-  if (!isTauri()) return;
-  try {
-    await tauriInvoke('write_note', {
-      note: {
-        id: page.id,
-        title: page.title || 'Untitled',
-        folderPath: buildFolderPath(page.folderId, folders),
-        markdown: pageToMarkdown(page),
-        blocksJson: JSON.stringify(page.blocks),
-        isPinned: page.isPinned,
-        fontFamily: page.fontFamily ?? null,
-        createdAt: page.createdAt,
-        updatedAt: page.updatedAt,
-      },
-    });
-  } catch {
-    // IndexedDB remains authoritative fallback if disk write fails.
-  }
+  await tauriSafe('write_note', {
+    note: {
+      id: page.id,
+      title: page.title || 'Untitled',
+      folderPath: buildFolderPath(page.folderId, folders),
+      markdown: pageToMarkdown(page),
+      blocksJson: JSON.stringify(page.blocks),
+      isPinned: page.isPinned,
+      fontFamily: page.fontFamily ?? null,
+      createdAt: page.createdAt,
+      updatedAt: page.updatedAt,
+    },
+  });
 }
 
 export async function createFolderOnBackend(folderPath: string): Promise<void> {
-  if (!isTauri()) return;
-  try {
-    await tauriInvoke('create_folder', { folderPath });
-  } catch {
-    // ignore
-  }
+  await tauriSafe('create_folder', { folderPath });
 }
 
 export async function renameItemOnBackend(oldPath: string, newPath: string): Promise<void> {
-  if (!isTauri()) return;
-  try {
-    await tauriInvoke('rename_item', { oldPath, newPath });
-  } catch {
-    // ignore
-  }
+  await tauriSafe('rename_item', { oldPath, newPath });
 }
 
 export async function trashItemOnBackend(id: string, folderPath?: string): Promise<void> {
-  if (!isTauri()) return;
-  try {
-    await tauriInvoke('trash_item', { id, folderPath: folderPath ?? null });
-  } catch {
-    // ignore
-  }
+  await tauriSafe('trash_item', { id, folderPath: folderPath ?? null });
 }
 
-export async function restoreItemOnBackend(id: string, folderPath?: string): Promise<void> {
-  if (!isTauri()) return;
-  try {
-    await tauriInvoke('restore_item', { id, folderPath: folderPath ?? null });
-  } catch {
-    // ignore
-  }
+export async function restoreItemOnBackend(
+  id: string,
+  folderPath?: string,
+  targetFolder?: string
+): Promise<void> {
+  await tauriSafe('restore_item', {
+    id,
+    folderPath: folderPath ?? null,
+    targetFolder: targetFolder ?? null,
+  });
 }
 
 export async function permanentlyDeleteOnBackend(id: string): Promise<void> {
-  if (!isTauri()) return;
-  try {
-    await tauriInvoke('permanently_delete_item', { id });
-  } catch {
-    // ignore
-  }
+  await tauriSafe('permanently_delete_item', { id });
 }
 
 export async function listSystemFonts(): Promise<string[]> {
