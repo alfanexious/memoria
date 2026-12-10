@@ -354,6 +354,11 @@ dialog::backdrop {
 
 /* Crisp PDF / Print stylesheet */
 @media print {
+  @page {
+    size: auto;
+    margin: 0;
+  }
+
   ::highlight(memoria-spell) {
     text-decoration: none !important;
   }
@@ -362,26 +367,106 @@ dialog::backdrop {
   aside,
   .no-print,
   [popover],
-  dialog {
+  dialog,
+  [contenteditable="true"]::before {
     display: none !important;
+  }
+
+  html {
+    font-size: 100% !important;
   }
 
   html,
   body,
   #root,
-  main {
+  .print-shell,
+  .print-editor-wrap,
+  main,
+  .print-page {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
     height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #111111 !important;
-  }
-
-  .print-page {
-    max-width: 100% !important;
-    padding: 0 !important;
-    margin: 0 !important;
     box-shadow: none !important;
     border: none !important;
+  }
+
+  .print-sheet {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  .print-margin-top {
+    display: table-header-group !important;
+  }
+
+  .print-margin-bottom {
+    display: table-footer-group !important;
+  }
+
+  .print-sheet-body {
+    display: table-row-group !important;
+  }
+
+  .print-margin-row,
+  .print-sheet-row {
+    display: table-row !important;
+  }
+
+  .print-margin-cell {
+    display: table-cell !important;
+    height: 20mm !important;
+  }
+
+  .print-sheet-cell {
+    display: table-cell !important;
+    padding: 0 22mm !important;
+  }
+
+  .print-title {
+    display: block !important;
+    font-size: 24pt !important;
+    line-height: 1.25 !important;
+    margin-bottom: 14pt !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .memoria-block-row {
+    display: block !important;
+    padding: 2pt 0 !important;
+    orphans: 3;
+    widows: 3;
+  }
+
+  .print-page [contenteditable="true"]:not(.font-display) {
+    font-size: 11pt !important;
+    line-height: 1.65 !important;
+  }
+
+  .print-page .font-display,
+  .print-page h1,
+  .print-page h2,
+  .print-page h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .print-page img,
+  .print-page pre,
+  .print-page blockquote,
+  .print-page figure {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-page,

@@ -241,7 +241,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="print-shell flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <TopTabBar
         openTabs={openTabs}
         activeTabId={tabs.activeTabId}

@@ -392,7 +392,7 @@ export function PageEditor({
         if (e.dataTransfer.files?.length) e.preventDefault();
       }}
       onDrop={handleDrop}
-      className="relative flex h-full flex-1 items-stretch justify-center overflow-hidden bg-[var(--bg-canvas)] px-4 pb-0"
+      className="print-editor-wrap relative flex h-full flex-1 items-stretch justify-center overflow-hidden bg-[var(--bg-canvas)] px-4 pb-0"
     >
       {/* Left Floating Document Tab (Outline) */}
       {settings.leftOutlineOpen ? (
@@ -443,146 +443,163 @@ export function PageEditor({
               : 'max-w-[760px]'
         }`}
       >
-        <textarea
-          ref={titleRef}
-          rows={1}
-          value={page.title}
-          onChange={(e) => onUpdatePage({ title: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (page.blocks.length > 0) {
-                setFocusBlockId(page.blocks[0].id);
-              } else {
-                const id = crypto.randomUUID();
-                onUpdatePage(
-                  { blocks: [{ id, type: 'paragraph', content: '' }] },
-                  { forceSnapshot: true }
-                );
-                setFocusBlockId(id);
-              }
-            }
-          }}
-          placeholder="Untitled"
-          aria-label="Page title"
-          className="font-display mb-6 w-full shrink-0 resize-none overflow-hidden bg-transparent text-3xl leading-tight font-normal tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-4xl"
-        />
+        <div className="print-sheet">
+          <div className="print-margin-top hidden" aria-hidden="true">
+            <div className="print-margin-row"><div className="print-margin-cell" /></div>
+          </div>
+          <div className="print-sheet-body">
+            <div className="print-sheet-row">
+              <div className="print-sheet-cell">
+                <h1 className="print-title hidden font-display mb-5 text-3xl leading-tight font-normal tracking-tight text-[var(--text-primary)]">
+                  {page.title.trim() || 'Untitled'}
+                </h1>
+                <textarea
+                  ref={titleRef}
+                  rows={1}
+                  value={page.title}
+                  onChange={(e) => onUpdatePage({ title: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (page.blocks.length > 0) {
+                        setFocusBlockId(page.blocks[0].id);
+                      } else {
+                        const id = crypto.randomUUID();
+                        onUpdatePage(
+                          { blocks: [{ id, type: 'paragraph', content: '' }] },
+                          { forceSnapshot: true }
+                        );
+                        setFocusBlockId(id);
+                      }
+                    }
+                  }}
+                  placeholder="Untitled"
+                  aria-label="Page title"
+                  className="no-print font-display mb-6 w-full shrink-0 resize-none overflow-hidden bg-transparent text-3xl leading-tight font-normal tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-4xl"
+                />
 
-        <div
-          className="space-y-0.5"
-          onMouseDown={(e) => {
-            if (selectedBlockIds.length > 0) setSelectedBlockIds([]);
-            const row = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-              '[data-block-index]'
-            );
-            if (row && e.button === 0) {
-              dragAnchorIndexRef.current = Number(row.dataset.blockIndex);
-            }
-          }}
-        >
-          {page.blocks.map((block, index) => {
-            if (block.type === 'numbered_list') {
-              runningNumber += 1;
-            } else {
-              runningNumber = 0;
-            }
-            return (
-              <BlockItem
-                key={block.id}
-                block={block}
-                index={index}
-                listNumber={runningNumber}
-                asset={block.assetId ? assetsById[block.assetId] : undefined}
-                isSelected={selectedBlockIds.includes(block.id)}
-                shouldFocus={focusBlockId === block.id ? focusAtRef.current : null}
-                onFocusBlock={() => setActiveBlockId(block.id)}
-                onFocused={() => {
-                  focusAtRef.current = 'end';
-                  setFocusBlockId(null);
-                }}
-                onChange={(partial) => updateBlock(block.id, partial)}
-                onConvertType={(type, clear, nextContent) => {
-                  updateBlock(
-                    block.id,
-                    {
-                      type,
-                      ...(clear ? { content: '' } : {}),
-                      ...(nextContent !== undefined ? { content: nextContent } : {}),
-                    },
-                    true
-                  );
-                  if (type === 'divider') {
-                    insertBlockAfter(index);
-                  } else {
-                    setFocusBlockId(block.id);
-                  }
-                }}
-                onInsertBelow={(nextType, nextContent = '') =>
-                  insertBlockAfter(
-                    index,
-                    {
-                      id: crypto.randomUUID(),
-                      type: nextType ?? 'paragraph',
-                      content: nextContent,
-                      ...(nextType === 'todo' ? { checked: false } : {}),
-                    },
-                    'start'
-                  )
-                }
-                onInsertAbove={() => insertBlockAbove(index)}
-                onDeleteBlock={() => deleteBlockAt(index)}
-                onFocusPrev={() => {
-                  const blocks = blocksRef.current;
-                  if (index > 0 && blocks[index - 1]) setFocusBlockId(blocks[index - 1].id);
-                }}
-                onFocusNext={() => {
-                  const blocks = blocksRef.current;
-                  if (index < blocks.length - 1 && blocks[index + 1]) {
-                    setFocusBlockId(blocks[index + 1].id);
-                  }
-                }}
-                onOpenSlash={(rect, query) =>
-                  setSlashState({
-                    blockId: block.id,
-                    query,
-                    position: {
-                      top: Math.min(window.innerHeight - 300, rect.bottom + 6),
-                      left: Math.min(window.innerWidth - 270, rect.left),
-                    },
-                  })
-                }
-                onCloseSlash={() =>
-                  setSlashState((prev) => (prev?.blockId === block.id ? null : prev))
-                }
-                onDragStartBlock={(idx) => {
-                  dragBlockIndexRef.current = idx;
-                }}
-                onDropBlock={(targetIdx) => {
-                  const fromIdx = dragBlockIndexRef.current;
-                  if (fromIdx === null || fromIdx === targetIdx) return;
-                  onUpdatePage(
-                    (prev) => {
-                      const next = [...prev.blocks];
-                      const [moved] = next.splice(fromIdx, 1);
-                      next.splice(targetIdx, 0, moved);
-                      return { ...prev, blocks: next };
-                    },
-                    { forceSnapshot: true }
-                  );
-                  dragBlockIndexRef.current = null;
-                }}
-                onPickAsset={(kind) => {
-                  setPendingAssetTarget({ blockId: block.id, kind });
-                  assetInputRef.current?.click();
-                }}
-                onReplaceImage={(file) => void attachFileAsBlock(file, block.id)}
-                currentPageId={page.id}
-                allPages={allPages}
-                onOpenLinkedPage={onOpenLinkedPage}
-                onCreateLinkedPage={onCreateLinkedPage}
-              />
-            );
-          })}
+                <div
+                  className="space-y-0.5"
+                  onMouseDown={(e) => {
+                    if (selectedBlockIds.length > 0) setSelectedBlockIds([]);
+                    const row = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+                      '[data-block-index]'
+                    );
+                    if (row && e.button === 0) {
+                      dragAnchorIndexRef.current = Number(row.dataset.blockIndex);
+                    }
+                  }}
+                >
+                  {page.blocks.map((block, index) => {
+                    if (block.type === 'numbered_list') {
+                      runningNumber += 1;
+                    } else {
+                      runningNumber = 0;
+                    }
+                    return (
+                      <BlockItem
+                        key={block.id}
+                        block={block}
+                        index={index}
+                        listNumber={runningNumber}
+                        asset={block.assetId ? assetsById[block.assetId] : undefined}
+                        isSelected={selectedBlockIds.includes(block.id)}
+                        shouldFocus={focusBlockId === block.id ? focusAtRef.current : null}
+                        onFocusBlock={() => setActiveBlockId(block.id)}
+                        onFocused={() => {
+                          focusAtRef.current = 'end';
+                          setFocusBlockId(null);
+                        }}
+                        onChange={(partial) => updateBlock(block.id, partial)}
+                        onConvertType={(type, clear, nextContent) => {
+                          updateBlock(
+                            block.id,
+                            {
+                              type,
+                              ...(clear ? { content: '' } : {}),
+                              ...(nextContent !== undefined ? { content: nextContent } : {}),
+                            },
+                            true
+                          );
+                          if (type === 'divider') {
+                            insertBlockAfter(index);
+                          } else {
+                            setFocusBlockId(block.id);
+                          }
+                        }}
+                        onInsertBelow={(nextType, nextContent = '') =>
+                          insertBlockAfter(
+                            index,
+                            {
+                              id: crypto.randomUUID(),
+                              type: nextType ?? 'paragraph',
+                              content: nextContent,
+                              ...(nextType === 'todo' ? { checked: false } : {}),
+                            },
+                            'start'
+                          )
+                        }
+                        onInsertAbove={() => insertBlockAbove(index)}
+                        onDeleteBlock={() => deleteBlockAt(index)}
+                        onFocusPrev={() => {
+                          const blocks = blocksRef.current;
+                          if (index > 0 && blocks[index - 1]) setFocusBlockId(blocks[index - 1].id);
+                        }}
+                        onFocusNext={() => {
+                          const blocks = blocksRef.current;
+                          if (index < blocks.length - 1 && blocks[index + 1]) {
+                            setFocusBlockId(blocks[index + 1].id);
+                          }
+                        }}
+                        onOpenSlash={(rect, query) =>
+                          setSlashState({
+                            blockId: block.id,
+                            query,
+                            position: {
+                              top: Math.min(window.innerHeight - 300, rect.bottom + 6),
+                              left: Math.min(window.innerWidth - 270, rect.left),
+                            },
+                          })
+                        }
+                        onCloseSlash={() =>
+                          setSlashState((prev) => (prev?.blockId === block.id ? null : prev))
+                        }
+                        onDragStartBlock={(idx) => {
+                          dragBlockIndexRef.current = idx;
+                        }}
+                        onDropBlock={(targetIdx) => {
+                          const fromIdx = dragBlockIndexRef.current;
+                          if (fromIdx === null || fromIdx === targetIdx) return;
+                          onUpdatePage(
+                            (prev) => {
+                              const next = [...prev.blocks];
+                              const [moved] = next.splice(fromIdx, 1);
+                              next.splice(targetIdx, 0, moved);
+                              return { ...prev, blocks: next };
+                            },
+                            { forceSnapshot: true }
+                          );
+                          dragBlockIndexRef.current = null;
+                        }}
+                        onPickAsset={(kind) => {
+                          setPendingAssetTarget({ blockId: block.id, kind });
+                          assetInputRef.current?.click();
+                        }}
+                        onReplaceImage={(file) => void attachFileAsBlock(file, block.id)}
+                        currentPageId={page.id}
+                        allPages={allPages}
+                        onOpenLinkedPage={onOpenLinkedPage}
+                        onCreateLinkedPage={onCreateLinkedPage}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="print-margin-bottom hidden" aria-hidden="true">
+            <div className="print-margin-row"><div className="print-margin-cell" /></div>
+          </div>
         </div>
       </main>
 
