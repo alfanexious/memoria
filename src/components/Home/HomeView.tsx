@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
   Folder as FolderIcon,
@@ -12,6 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useClickOutside } from '../../hooks/useClickOutside.ts';
 import { useDialogModal } from '../../hooks/useDialogModal.ts';
 import type { Folder, Page, SortConfig } from '../../types/memoria.ts';
 import { buildFolderPath } from '../../services/backend.ts';
@@ -90,21 +91,7 @@ export function HomeView({
   const importInputRef = useRef<HTMLInputElement>(null);
   const pageMenuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!pageMenuId) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!pageMenuRef.current?.contains(e.target as Node)) setPageMenuId(null);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPageMenuId(null);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [pageMenuId]);
+  useClickOutside(pageMenuRef, pageMenuId !== null, () => setPageMenuId(null));
 
   const visibleFolders = useMemo(
     () =>
@@ -439,7 +426,7 @@ export function HomeView({
                           {pageMenuId === page.id && (
                             <div
                               role="menu"
-                              className="font-display absolute top-full right-0 z-50 mt-1 max-h-64 w-48 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-lg"
+                              className="font-editorial absolute top-full right-0 z-50 mt-1 max-h-64 w-48 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 text-sm font-medium shadow-lg"
                             >
                               {page.folderId && (
                                 <button

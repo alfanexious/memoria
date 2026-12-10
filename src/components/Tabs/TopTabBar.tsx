@@ -10,6 +10,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useClickOutside } from '../../hooks/useClickOutside.ts';
 import type { Page, ThemeMode } from '../../types/memoria.ts';
 
 interface TopTabBarProps {
@@ -64,23 +65,7 @@ export function TopTabBar({
     activeEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeTabId]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
+  useClickOutside(menuRef, menuOpen, () => setMenuOpen(false));
 
   return (
     <div
@@ -239,7 +224,7 @@ export function TopTabBar({
           {menuOpen && (
             <div
               role="menu"
-              className="font-display absolute right-0 z-50 mt-1.5 w-48 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-lg"
+              className="font-editorial absolute right-0 z-50 mt-1.5 w-48 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 text-sm font-medium shadow-lg"
             >
               {activeTabId !== 'home' && (
                 <button
@@ -249,7 +234,7 @@ export function TopTabBar({
                     setMenuOpen(false);
                     onOpenHistory();
                   }}
-                  className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs text-[var(--text-primary)]"
+                  className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-sm text-[var(--text-primary)]"
                 >
                   <Clock className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
                   <span>Version History</span>
@@ -262,7 +247,7 @@ export function TopTabBar({
                   setMenuOpen(false);
                   onOpenExport();
                 }}
-                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs text-[var(--text-primary)]"
+                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-sm text-[var(--text-primary)]"
               >
                 <Download className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
                 <span>Export / Save As…</span>
@@ -274,7 +259,7 @@ export function TopTabBar({
                   setMenuOpen(false);
                   importInputRef.current?.click();
                 }}
-                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs text-[var(--text-primary)]"
+                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-sm text-[var(--text-primary)]"
               >
                 <Upload className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
                 <span>Import File…</span>
@@ -286,7 +271,7 @@ export function TopTabBar({
                   setMenuOpen(false);
                   onOpenSettings();
                 }}
-                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs text-[var(--text-primary)]"
+                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-sm text-[var(--text-primary)]"
               >
                 <Settings className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
                 <span>Settings</span>
@@ -299,7 +284,7 @@ export function TopTabBar({
                   setMenuOpen(false);
                   onShutdown();
                 }}
-                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-xs text-red-500"
+                className="memoria-hover flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-sm text-red-500"
               >
                 <Power className="h-3.5 w-3.5" strokeWidth={1.5} />
                 <span>Shutdown</span>

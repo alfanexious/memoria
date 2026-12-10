@@ -26,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Block, BlockType, Page, StoredAsset } from '../../types/memoria.ts';
+import { useClickOutside } from '../../hooks/useClickOutside.ts';
 import { formatBytes, stripHtml } from '../../utils/assetHelpers.ts';
 import { findFlaggedWords, ignoreSpellWord } from '../../utils/spellcheck.ts';
 
@@ -64,12 +65,12 @@ interface BlockItemProps {
   listNumber: number;
   asset?: StoredAsset;
   isSelected: boolean;
-  shouldFocus: boolean;
+  shouldFocus: 'start' | 'end' | null;
   onFocusBlock: () => void;
   onFocused: () => void;
   onChange: (partial: Partial<Block>) => void;
   onConvertType: (type: BlockType, clearContent?: boolean, nextContent?: string) => void;
-  onInsertBelow: (nextType?: BlockType) => void;
+  onInsertBelow: (nextType?: BlockType, content?: string) => void;
   onInsertAbove: () => void;
   onDeleteBlock: () => void;
   onFocusPrev: () => void;
@@ -141,21 +142,8 @@ function BlockItemInner({
   } | null>(null);
   const [spellTick, setSpellTick] = useState(0);
 
-  // Close block options & word suggestion popovers on outside click
-  useEffect(() => {
-    if (!menuOpen && !activeSpellWord) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (menuOpen && !blockMenuRef.current?.contains(target)) {
-        setMenuOpen(false);
-      }
-      if (activeSpellWord && !spellPopoverRef.current?.contains(target)) {
-        setActiveSpellWord(null);
-      }
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [menuOpen, activeSpellWord]);
+  useClickOutside(blockMenuRef, menuOpen, () => setMenuOpen(false));
+  useClickOutside(spellPopoverRef, activeSpellWord !== null, () => setActiveSpellWord(null));
 
   // Sync innerHTML only when block identity/type changes or when cleared externally
   useEffect(() => {
@@ -177,7 +165,7 @@ function BlockItemInner({
       el.focus();
       const range = document.createRange();
       range.selectNodeContents(el);
-      range.collapse(false);
+      range.collapse(shouldFocus === 'start');
       const sel = window.getSelection();
       sel?.removeAllRanges();
       sel?.addRange(range);
@@ -231,21 +219,38 @@ function BlockItemInner({
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey && block.type !== 'code') {
-      const plain = editableRef.current?.textContent || '';
+      const el = editableRef.current;
+      const plain = el?.textContent || '';
       if (plain.startsWith('/')) return;
       e.preventDefault();
       onCloseSlash();
 
-      // Google Docs-style Enter at start of non-empty line: push current block down with cursor
       const sel = window.getSelection();
       let atStart = false;
-      if (sel && sel.isCollapsed && sel.rangeCount > 0 && editableRef.current) {
+      let trailingHtml = '';
+      if (sel && sel.rangeCount > 0 && el) {
         const range = sel.getRangeAt(0);
+        if (!sel.isCollapsed) range.deleteContents();
         const preRange = document.createRange();
-        preRange.selectNodeContents(editableRef.current);
+        preRange.selectNodeContents(el);
         preRange.setEnd(range.startContainer, range.startOffset);
         atStart = preRange.toString().length === 0;
+
+        if (!atStart) {
+          const afterRange = document.createRange();
+          afterRange.selectNodeContents(el);
+          afterRange.setStart(range.startContainer, range.startOffset);
+          const frag = afterRange.extractContents();
+          const tmp = document.createElement('div');
+          tmp.appendChild(frag);
+          trailingHtml = tmp.innerHTML;
+          if (trailingHtml) {
+            onChange({ content: el.innerHTML });
+          }
+        }
       }
+
+      // Google Docs-style Enter at start of non-empty line: push current block down with cursor
       if (atStart && plain.length > 0) {
         onInsertAbove();
         return;
@@ -255,16 +260,12 @@ function BlockItemInner({
         block.type === 'bullet_list' ||
         block.type === 'numbered_list' ||
         block.type === 'todo';
-      if (isListType) {
-        if (plain.trim() === '') {
-          onConvertType('paragraph', true);
-        } else {
-          onInsertBelow(block.type);
-        }
+      if (isListType && !trailingHtml && plain.trim() === '') {
+        onConvertType('paragraph', true);
         return;
       }
 
-      onInsertBelow('paragraph');
+      onInsertBelow(isListType ? block.type : 'paragraph', trailingHtml);
     } else if (e.key === 'Backspace') {
       const plain = editableRef.current?.textContent || '';
       if (plain === '') {
@@ -492,6 +493,21 @@ function BlockItemInner({
       e.preventDefault();
       onDropBlock(index);
     }
+  };
+
+  const editableProps = {
+    ref: editableRef,
+    contentEditable: true,
+    suppressContentEditableWarning: true,
+    'data-placeholder': placeholder,
+    onFocus: onFocusBlock,
+    onInput: handleInput,
+    onKeyDown: handleKeyDown,
+  };
+
+  const spellHoverProps = {
+    onMouseMove: handleEditableMouseMove,
+    onMouseLeave: scheduleSpellClose,
   };
 
   return (
@@ -767,32 +783,14 @@ function BlockItemInner({
                 )}
               </button>
             </div>
-            <div
-              ref={editableRef}
-              contentEditable
-              suppressContentEditableWarning
-              data-placeholder={placeholder}
-              onFocus={onFocusBlock}
-              onInput={handleInput}
-              onKeyDown={handleKeyDown}
-              className={`whitespace-pre-wrap ${blockStyleClass}`}
-            />
+            <div {...editableProps} className={`whitespace-pre-wrap ${blockStyleClass}`} />
           </div>
         )}
 
         {block.type === 'callout' && (
           <div className="my-1.5 flex items-start gap-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
             <Info className="mt-1 h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.5} />
-            <div
-              ref={editableRef}
-              contentEditable
-              suppressContentEditableWarning
-              data-placeholder={placeholder}
-              onFocus={onFocusBlock}
-              onInput={handleInput}
-              onKeyDown={handleKeyDown}
-              className={`min-w-0 flex-1 ${blockStyleClass}`}
-            />
+            <div {...editableProps} className={`min-w-0 flex-1 ${blockStyleClass}`} />
           </div>
         )}
 
@@ -812,16 +810,7 @@ function BlockItemInner({
                   <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
                 )}
               </button>
-              <div
-                ref={editableRef}
-                contentEditable
-                suppressContentEditableWarning
-                data-placeholder={placeholder}
-                onFocus={onFocusBlock}
-                onInput={handleInput}
-                onKeyDown={handleKeyDown}
-                className={`min-w-0 flex-1 font-medium ${blockStyleClass}`}
-              />
+              <div {...editableProps} className={`min-w-0 flex-1 font-medium ${blockStyleClass}`} />
             </div>
             {!block.collapsed && (
               <textarea
@@ -846,15 +835,8 @@ function BlockItemInner({
               />
             </span>
             <div
-              ref={editableRef}
-              contentEditable
-              suppressContentEditableWarning
-              data-placeholder={placeholder}
-              onFocus={onFocusBlock}
-              onInput={handleInput}
-              onKeyDown={handleKeyDown}
-              onMouseMove={handleEditableMouseMove}
-              onMouseLeave={scheduleSpellClose}
+              {...editableProps}
+              {...spellHoverProps}
               className={`min-w-0 flex-1 ${blockStyleClass} ${
                 block.checked ? 'text-[var(--text-muted)] line-through' : ''
               }`}
@@ -870,18 +852,7 @@ function BlockItemInner({
             >
               •
             </span>
-            <div
-              ref={editableRef}
-              contentEditable
-              suppressContentEditableWarning
-              data-placeholder={placeholder}
-              onFocus={onFocusBlock}
-              onInput={handleInput}
-              onKeyDown={handleKeyDown}
-              onMouseMove={handleEditableMouseMove}
-              onMouseLeave={scheduleSpellClose}
-              className={`min-w-0 flex-1 ${blockStyleClass}`}
-            />
+            <div {...editableProps} {...spellHoverProps} className={`min-w-0 flex-1 ${blockStyleClass}`} />
           </div>
         )}
 
@@ -890,18 +861,7 @@ function BlockItemInner({
             <span className="flex h-[29px] w-5 shrink-0 items-center justify-end text-sm text-[var(--text-secondary)]">
               {listNumber}.
             </span>
-            <div
-              ref={editableRef}
-              contentEditable
-              suppressContentEditableWarning
-              data-placeholder={placeholder}
-              onFocus={onFocusBlock}
-              onInput={handleInput}
-              onKeyDown={handleKeyDown}
-              onMouseMove={handleEditableMouseMove}
-              onMouseLeave={scheduleSpellClose}
-              className={`min-w-0 flex-1 ${blockStyleClass}`}
-            />
+            <div {...editableProps} {...spellHoverProps} className={`min-w-0 flex-1 ${blockStyleClass}`} />
           </div>
         )}
 
@@ -910,18 +870,7 @@ function BlockItemInner({
           block.type === 'h2' ||
           block.type === 'h3' ||
           block.type === 'quote') && (
-          <div
-            ref={editableRef}
-            contentEditable
-            suppressContentEditableWarning
-            data-placeholder={placeholder}
-            onFocus={onFocusBlock}
-            onInput={handleInput}
-            onKeyDown={handleKeyDown}
-            onMouseMove={handleEditableMouseMove}
-            onMouseLeave={scheduleSpellClose}
-            className={blockStyleClass}
-          />
+          <div {...editableProps} {...spellHoverProps} className={blockStyleClass} />
         )}
 
         {/* Word-hover-only spell suggestion popover (Google Docs / MS Word style) */}

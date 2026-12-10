@@ -26,6 +26,7 @@ import {
   Underline,
   Undo2,
 } from 'lucide-react';
+import { useClickOutside } from '../../hooks/useClickOutside.ts';
 import type { Block, BlockType, TextAlign } from '../../types/memoria.ts';
 
 interface VerticalToolbarProps {
@@ -64,23 +65,7 @@ export function VerticalToolbar({
   const [fontOpen, setFontOpen] = useState(false);
   const [fontQuery, setFontQuery] = useState('');
 
-  useEffect(() => {
-    if (!fontOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!fontMenuRef.current?.contains(e.target as Node)) {
-        setFontOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFontOpen(false);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [fontOpen]);
+  useClickOutside(fontMenuRef, fontOpen, () => setFontOpen(false));
 
   // Roving tabindex fallback when native focusgroup is unsupported
   useEffect(() => {

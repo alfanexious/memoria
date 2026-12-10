@@ -82,6 +82,7 @@ export function PageEditor({
     page.blocks[0]?.id ?? null
   );
   const [focusBlockId, setFocusBlockId] = useState<string | null>(null);
+  const focusAtRef = useRef<'start' | 'end'>('end');
   const [slashState, setSlashState] = useState<{
     blockId: string;
     query: string;
@@ -235,7 +236,7 @@ export function PageEditor({
   );
 
   const insertBlockAfter = useCallback(
-    (afterIndex: number, newBlock?: Block) => {
+    (afterIndex: number, newBlock?: Block, focusAt: 'start' | 'end' = 'start') => {
       const created: Block = newBlock || {
         id: crypto.randomUUID(),
         type: 'paragraph',
@@ -250,6 +251,7 @@ export function PageEditor({
         { forceSnapshot: true }
       );
       setActiveBlockId(created.id);
+      focusAtRef.current = focusAt;
       setFocusBlockId(created.id);
       return created.id;
     },
@@ -492,9 +494,12 @@ export function PageEditor({
                 listNumber={runningNumber}
                 asset={block.assetId ? assetsById[block.assetId] : undefined}
                 isSelected={selectedBlockIds.includes(block.id)}
-                shouldFocus={focusBlockId === block.id}
+                shouldFocus={focusBlockId === block.id ? focusAtRef.current : null}
                 onFocusBlock={() => setActiveBlockId(block.id)}
-                onFocused={() => setFocusBlockId(null)}
+                onFocused={() => {
+                  focusAtRef.current = 'end';
+                  setFocusBlockId(null);
+                }}
                 onChange={(partial) => updateBlock(block.id, partial)}
                 onConvertType={(type, clear, nextContent) => {
                   updateBlock(
@@ -512,13 +517,17 @@ export function PageEditor({
                     setFocusBlockId(block.id);
                   }
                 }}
-                onInsertBelow={(nextType) =>
-                  insertBlockAfter(index, {
-                    id: crypto.randomUUID(),
-                    type: nextType ?? 'paragraph',
-                    content: '',
-                    ...(nextType === 'todo' ? { checked: false } : {}),
-                  })
+                onInsertBelow={(nextType, nextContent = '') =>
+                  insertBlockAfter(
+                    index,
+                    {
+                      id: crypto.randomUUID(),
+                      type: nextType ?? 'paragraph',
+                      content: nextContent,
+                      ...(nextType === 'todo' ? { checked: false } : {}),
+                    },
+                    'start'
+                  )
                 }
                 onInsertAbove={() => insertBlockAbove(index)}
                 onDeleteBlock={() => deleteBlockAt(index)}

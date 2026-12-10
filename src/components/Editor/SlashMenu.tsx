@@ -16,6 +16,7 @@ import {
   Pilcrow,
   Quote,
 } from 'lucide-react';
+import { useClickOutside } from '../../hooks/useClickOutside.ts';
 import type { BlockType } from '../../types/memoria.ts';
 
 export interface SlashCommandItem {
@@ -97,15 +98,7 @@ export function SlashMenu({ query, position, onSelect, onClose }: SlashMenuProps
   const [activeIndex, setActiveIndex] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onPointerDown = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [onClose]);
+  useClickOutside(menuRef, true, onClose, false);
 
   useEffect(() => {
     setActiveIndex(0);

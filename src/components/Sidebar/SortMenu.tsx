@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowUpDown, Check, Pin } from 'lucide-react';
+import { useClickOutside } from '../../hooks/useClickOutside.ts';
 import type { SortConfig, SortOrder } from '../../types/memoria.ts';
 
 interface SortMenuProps {
@@ -19,23 +20,7 @@ export function SortMenu({ sort, onChange }: SortMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!containerRef.current?.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  useClickOutside(containerRef, open, () => setOpen(false));
 
   return (
     <div ref={containerRef} className="relative">
