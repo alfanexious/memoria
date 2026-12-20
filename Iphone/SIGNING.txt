@@ -1,0 +1,3 @@
+1. Open ../Web/src-tauri/gen/apple/memoria.xcodeproj in Xcode.
+2. Select target memoria_iOS -> Signing & Capabilities -> pick your Development Team.
+3. Connect iPhone (or download an iOS Simulator runtime in Xcode -> Settings -> Components) and press Run.
