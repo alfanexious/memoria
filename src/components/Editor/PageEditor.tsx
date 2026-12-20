@@ -445,51 +445,58 @@ export function PageEditor({
       >
         <div className="print-sheet">
           <div className="print-margin-top hidden" aria-hidden="true">
-            <div className="print-margin-row"><div className="print-margin-cell" /></div>
+            <div className="print-margin-row">
+              <div className="print-margin-cell">
+                <div className="print-margin-spacer">&nbsp;</div>
+              </div>
+            </div>
           </div>
-          <div className="print-sheet-body">
-            <div className="print-sheet-row">
+          <div className="print-title-group hidden">
+            <div className="print-title-row">
               <div className="print-sheet-cell">
-                <h1 className="print-title hidden font-display mb-5 text-3xl leading-tight font-normal tracking-tight text-[var(--text-primary)]">
+                <h1 className="print-title font-display mb-5 text-3xl leading-tight font-normal tracking-tight text-[var(--text-primary)]">
                   {page.title.trim() || 'Untitled'}
                 </h1>
-                <textarea
-                  ref={titleRef}
-                  rows={1}
-                  value={page.title}
-                  onChange={(e) => onUpdatePage({ title: e.target.value })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      if (page.blocks.length > 0) {
-                        setFocusBlockId(page.blocks[0].id);
-                      } else {
-                        const id = crypto.randomUUID();
-                        onUpdatePage(
-                          { blocks: [{ id, type: 'paragraph', content: '' }] },
-                          { forceSnapshot: true }
-                        );
-                        setFocusBlockId(id);
-                      }
-                    }
-                  }}
-                  placeholder="Untitled"
-                  aria-label="Page title"
-                  className="no-print font-display mb-6 w-full shrink-0 resize-none overflow-hidden bg-transparent text-3xl leading-tight font-normal tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-4xl"
-                />
+              </div>
+            </div>
+          </div>
+          <textarea
+            ref={titleRef}
+            rows={1}
+            value={page.title}
+            onChange={(e) => onUpdatePage({ title: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (page.blocks.length > 0) {
+                  setFocusBlockId(page.blocks[0].id);
+                } else {
+                  const id = crypto.randomUUID();
+                  onUpdatePage(
+                    { blocks: [{ id, type: 'paragraph', content: '' }] },
+                    { forceSnapshot: true }
+                  );
+                  setFocusBlockId(id);
+                }
+              }
+            }}
+            placeholder="Untitled"
+            aria-label="Page title"
+            className="no-print font-display mb-6 w-full shrink-0 resize-none overflow-hidden bg-transparent text-3xl leading-tight font-normal tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-4xl"
+          />
 
-                <div
-                  className="space-y-0.5"
-                  onMouseDown={(e) => {
-                    if (selectedBlockIds.length > 0) setSelectedBlockIds([]);
-                    const row = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-                      '[data-block-index]'
-                    );
-                    if (row && e.button === 0) {
-                      dragAnchorIndexRef.current = Number(row.dataset.blockIndex);
-                    }
-                  }}
-                >
+          <div
+            className="print-sheet-body space-y-0.5"
+            onMouseDown={(e) => {
+              if (selectedBlockIds.length > 0) setSelectedBlockIds([]);
+              const row = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+                '[data-block-index]'
+              );
+              if (row && e.button === 0) {
+                dragAnchorIndexRef.current = Number(row.dataset.blockIndex);
+              }
+            }}
+          >
                   {page.blocks.map((block, index) => {
                     if (block.type === 'numbered_list') {
                       runningNumber += 1;
@@ -593,12 +600,13 @@ export function PageEditor({
                       />
                     );
                   })}
-                </div>
-              </div>
-            </div>
           </div>
           <div className="print-margin-bottom hidden" aria-hidden="true">
-            <div className="print-margin-row"><div className="print-margin-cell" /></div>
+            <div className="print-margin-row">
+              <div className="print-margin-cell">
+                <div className="print-margin-spacer">&nbsp;</div>
+              </div>
+            </div>
           </div>
         </div>
       </main>

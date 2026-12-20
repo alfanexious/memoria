@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" fill="none">
+  <rect width="1080" height="1080" fill="#EFE3D0" />
+  <g transform="translate(146 146)">
+    <!-- Sun & 6 rays -->
+    <circle cx="655" cy="149" r="70" fill="#8E5A00" />
+    <g stroke="#8E5A00" stroke-width="19" stroke-linecap="round">
+      <line x1="655" y1="22" x2="655" y2="41" />
+      <line x1="655" y1="257" x2="655" y2="276" />
+      <line x1="546" y1="86" x2="562" y2="96" />
+      <line x1="764" y1="86" x2="748" y2="96" />
+      <line x1="547" y1="212" x2="563" y2="202" />
+      <line x1="763" y1="212" x2="747" y2="202" />
+    </g>
+
+    <!-- Solid center pyramid (clipped above foreground dune slope) -->
+    <path
+      fill="#8E5A00"
+      d="M222 444 L371 213 Q389 185 407 213 L552 436 L410 536 L222 444 Z"
+    />
+
+    <!-- Outline secondary pyramid -->
+    <path
+      stroke="#8E5A00"
+      stroke-width="19"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      d="M522 456 L598 320 Q612 295 627 320 L702 432"
+    />
+
+    <!-- Cactus on left dune -->
+    <g stroke="#8E5A00" stroke-width="19" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="103" y1="248" x2="103" y2="418" />
+      <path d="M56 300 V335 Q56 360 81 360 H103" />
+      <path d="M150 278 V311 Q150 336 125 336 H103" />
+    </g>
+
+    <!-- Foreground & background dune waves + outer frame (with lower-right open gap) -->
+    <g stroke="#8E5A00" stroke-width="19" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M22 434 C126 408 238 424 358 498 C496 584 612 638 767 592" />
+      <path d="M402 532 C508 452 632 418 767 434" />
+      <path d="M22 434 V767 H767 V734" />
+      <path d="M767 434 V646" />
+    </g>
+
+    <!-- Rounded Dune M inside foreground dune -->
+    <path
+      stroke="#8E5A00"
+      stroke-width="18"
+      stroke-linecap="butt"
+      stroke-linejoin="round"
+      d="M82 712 V585 A53 53 0 0 1 188 585 V712 M188 585 A53 53 0 0 1 294 585 V712"
+    />
+  </g>
+</svg>

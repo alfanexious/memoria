@@ -7,25 +7,29 @@ Memoria is an offline-first, editorial workspace for notes, documents, and perso
 * **Offline-First Storage & Tauri Filesystem Sync:**
   * Stores pages, folders, version snapshots, and binary assets locally in IndexedDB with debounced writes (`350ms`), persistent storage requests, and startup orphan-asset cleanup.
   * When running via Tauri, reads and writes Markdown notes (`.md` with metadata) directly to `~/Documents/Memoria` and watches external filesystem edits.
-  * Bundles self-hosted `.woff2` fonts (`DM Serif Display`, `Cormorant Garamond`, `Inter`, `JetBrains Mono`) in `public/fonts/` with zero external network requests.
+  * Bundles self-hosted fonts (`DM Serif Display`, `Cormorant Garamond`, `Inter`, `JetBrains Mono`, and `Dune Rise`) in `public/fonts/` with zero external network requests.
+* **Themes & Dynamic App Icon:**
+  * Supports **Default** (Light/Dark) and **Dune** (Arrakis Day / Night) visual themes configured in Settings.
+  * Automatically switches the browser favicon between the Figma Default icon (`public/icon.svg`) and Dune icon (`public/icon-dune.svg`) on initial boot and live theme changes.
 * **Browser-Style Tabs & Autohide Header:**
-  * Pinned **Memoria** home tab alongside closable note tabs (`Cmd/Ctrl + W` to close, `Cmd/Ctrl + Shift + T` to reopen, `Cmd/Ctrl + 1–9` to switch).
-  * Header bar automatically hides in editor mode and reveals smoothly on top-edge hover.
+  * Pinned **Memoria** home tab alongside drag-and-drop reorderable, closable note tabs (`Cmd/Ctrl + W` to close, `Cmd/Ctrl + Shift + T` to reopen, `Cmd/Ctrl + 1–9` to switch).
+  * Toggleable **Autohide Header Bar** setting hides the top bar in editor mode, reveals on top-edge hover, and smoothly adjusts top canvas offset.
 * **Home Dashboard:**
-  * Two-section grid with **Folder (`N`)** cards and **Recent** note cards, wide `+` note creation bar, breadcrumb folder navigation, pinning, sorting, search (`Cmd/Ctrl + K`), and Trash restore/delete.
+  * Two-section grid with **Folders** cards and global **Recent** notes across the entire workspace (with folder badges), unified create/rename folder modal, 2-click Trash permanent delete confirmation, pinning, sorting, search (`Cmd/Ctrl + K`), and keyboard-accessible cards.
 * **Frameless Three-Column Editor:**
   * **Left Document Tab (`Cmd/Ctrl + [`):** Live `H1`–`H3` heading outline, folder selector, and word/block count.
-  * **Center Writing Canvas:** Centered editorial page (`133%` base UI scale), `Enter` from title jumps to the first body block, unified multi-block selection (`Cmd/Ctrl + A`), and workspace-level Undo/Redo (`Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z`).
-  * **Right Vertical Toolbar (`Cmd/Ctrl + ]`):** Quick access to Undo/Redo, Version History, block types, inline formatting, alignment, media insertion, and system/editorial font picker (updates body, Title, and headings).
+  * **Center Writing Canvas:** Multi-line auto-wrapping page title, configurable **Page Width** modes (`Normal`, `Bigger`, `Full`), Google Docs-style `Enter` at start of line, unified multi-block selection (`Cmd/Ctrl + A`), hidden scrollbars, and workspace-level Undo/Redo (`Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z`).
+  * **Right Vertical Toolbar (`Cmd/Ctrl + ]`):** Quick access to Undo/Redo, Version History, block types, inline formatting, alignment (Left, Center, Right, Justify), media insertion, and system/editorial font picker (updates body, Title, and headings).
 * **Blocks, Slash Menu & Inline Tools:**
-  * Paragraphs, Headings (`H1`–`H3`), Bulleted & Numbered lists, To-do checkboxes, Toggles, Blockquotes, Callouts, Code blocks, Dividers, Images, and File attachments.
-  * Frosted-glass **Slash Menu (`/`)** with keyboard arrow navigation and scroll follow.
-  * **Markdown Shortcuts:** `# `, `## `, `### `, `- `, `* `, `1. `, `[] `, `> `, `---`.
+  * Paragraphs, Headings (`H1`–`H3`), Bulleted & Numbered lists, To-do checkboxes, Toggles, Blockquotes, Callouts, Code blocks, Dividers, Nested sub-page links (`[[` or `/`), Images, and File attachments (15 MB attachment limit).
+  * Click-outside dismissal on floating menus/popovers, including the **Slash Menu (`/`)** with keyboard arrow navigation.
+  * **Markdown Shortcuts:** `# `, `## `, `### `, `- `, `* `, `1. `, `[] `, `> `, `---`, `[[`.
   * **Word-Hover Spelling Suggestions:** Inline dotted underlines via CSS Custom Highlight API with replacement popovers shown only when hovering over the flagged word.
   * **Image Drawing & Annotation:** Built-in canvas draw editor on attached images (pen colors, brush size, undo stroke, reset, save offline).
-* **Version History & Multi-Format Export:**
-  * Save and restore timestamped page snapshots (`VersionHistoryModal`).
-  * Export pages as Markdown (`.md`), standalone HTML (`.html`), Plain Text (`.txt`), PDF (print view), or full workspace backup (`.json`).
+* **Version History, Export & Security:**
+  * Save and restore timestamped page snapshots (`VersionHistoryModal`) and revert or merge backups with 2-step restore confirmation.
+  * Export pages as Markdown (`.md`), sanitized HTML (`.html`), Plain Text (`.txt`), clean multi-page PDF (matching editor font, stripped spellcheck underlines, suppressed browser chrome, repeating page margins), or full workspace backup (`.json`) with custom file naming.
+  * Enforces `script-src 'self'` CSP via external `public/theme-init.js` and sanitizes exported/imported HTML markup.
 
 ## Tech Stack
 
@@ -88,10 +92,14 @@ npm run tauri build
 ## Project Structure
 
 ```text
-BankOfIdea/
+Memoria/Web/
 ├── Start Memoria.command       # macOS launcher script
-├── index.html                  # CSP meta, theme bootstrap, entry point
-├── public/fonts/               # Self-hosted .woff2 fonts
+├── index.html                  # CSP meta & entry point
+├── public/
+│   ├── fonts/                  # Self-hosted .woff2 & .ttf fonts
+│   ├── icon.svg                # Default theme icon (Figma)
+│   ├── icon-dune.svg           # Dune theme icon (Figma)
+│   └── theme-init.js           # Pre-paint theme & icon bootstrap
 ├── src-tauri/                  # Tauri v2 Rust backend (filesystem sync, watcher, fonts)
 └── src/
     ├── App.tsx                 # Tab session shell, modals, global shortcuts

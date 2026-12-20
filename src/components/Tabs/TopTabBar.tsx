@@ -53,7 +53,9 @@ export function TopTabBar({
   const importInputRef = useRef<HTMLInputElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const isEditorMode = activeTabId !== 'home' && autohideHeader;
+  const supportsHover =
+    typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches;
+  const isEditorMode = activeTabId !== 'home' && autohideHeader && supportsHover;
   const showBar = !isEditorMode || barHovered || menuOpen;
 
   useEffect(() => {

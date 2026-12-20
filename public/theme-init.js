@@ -10,4 +10,6 @@ try {
   if (isDark) document.documentElement.classList.add('dark');
   document.documentElement.dataset.mode = mode;
   document.documentElement.dataset.theme = style;
+  var icon = document.querySelector('link[rel="icon"]');
+  if (icon) icon.setAttribute('href', style === 'dune' ? '/icon-dune.svg' : '/icon.svg');
 } catch (e) {}

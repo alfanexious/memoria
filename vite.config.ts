@@ -37,8 +37,13 @@ function memoriaDevLifecyclePlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), memoriaDevLifecyclePlugin()],
   clearScreen: false,
+  build: {
+    target: 'es2022',
+    cssMinify: true,
+  },
   server: {
     port: 5173,
     strictPort: true,
+    host: process.env.TAURI_DEV_HOST || false,
   },
 });

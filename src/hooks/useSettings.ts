@@ -48,6 +48,11 @@ function applyThemeToDom(theme: ThemeMode, style: ThemeStyle): void {
   root.classList.toggle('dark', theme === 'dark');
   root.dataset.theme = style;
   root.dataset.mode = theme;
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  const iconHref = style === 'dune' ? '/icon-dune.svg' : '/icon.svg';
+  if (icon && icon.getAttribute('href') !== iconHref) {
+    icon.setAttribute('href', iconHref);
+  }
 }
 
 export function useSettings() {

@@ -124,6 +124,14 @@
 
 html {
   font-size: 133%;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 768px) {
+  html {
+    font-size: 100%;
+  }
 }
 
 body {
@@ -131,7 +139,16 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   margin: 0;
+  overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.print-shell {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 .font-display {
@@ -402,50 +419,71 @@ dialog::backdrop {
   .print-sheet {
     display: table !important;
     width: 100% !important;
-    border-collapse: collapse !important;
+    table-layout: fixed !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
   }
 
   .print-margin-top {
     display: table-header-group !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   .print-margin-bottom {
     display: table-footer-group !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
+  .print-title-group,
   .print-sheet-body {
     display: table-row-group !important;
   }
 
   .print-margin-row,
-  .print-sheet-row {
+  .print-title-row {
     display: table-row !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   .print-margin-cell {
     display: table-cell !important;
-    height: 20mm !important;
+    padding: 0 !important;
+  }
+
+  .print-margin-spacer {
+    display: block !important;
+    height: 22mm !important;
+    line-height: 22mm !important;
+    font-size: 1px !important;
   }
 
   .print-sheet-cell {
     display: table-cell !important;
-    padding: 0 22mm !important;
+    padding: 0 22mm 14pt !important;
   }
 
   .print-title {
     display: block !important;
     font-size: 24pt !important;
     line-height: 1.25 !important;
-    margin-bottom: 14pt !important;
+    margin: 0 !important;
     break-after: avoid;
     page-break-after: avoid;
   }
 
   .memoria-block-row {
-    display: block !important;
-    padding: 2pt 0 !important;
+    display: table-row !important;
+    padding: 0 !important;
     orphans: 3;
     widows: 3;
+  }
+
+  .memoria-block-row > .min-w-0 {
+    display: table-cell !important;
+    padding: 2pt 22mm !important;
   }
 
   .print-page [contenteditable="true"]:not(.font-display) {
