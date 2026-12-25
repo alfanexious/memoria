@@ -43,12 +43,12 @@ RUN mkdir -p /out \
 
 RUN (npx tauri build --bundles appimage \
      && cp src-tauri/target/release/bundle/appimage/*.AppImage /out/) \
-    || (set -euo pipefail; \
+    || bash -euo pipefail -c '\
         TOOLS=/src/src-tauri/target/release/bundle/appimage/tools; \
         APPDIR=/src/src-tauri/target/release/bundle/appimage/Memoria.AppDir; \
         WORK=/tmp/appimage-build; mkdir -p "$WORK"; \
-        python3 -c 'import pathlib,struct,subprocess; [((lambda d,t,name: (subprocess.run(["rm","-rf",t],check=True), subprocess.run(["unsquashfs","-q","-o",str(next(i for i in range(len(d)-96) if d[i:i+4]==b"hsqs" and struct.unpack_from("<HH",d,i+28)==(4,0))),"-d",t,name],check=True)))(pathlib.Path(n).read_bytes(),t,n)) for n,t in [("'"$TOOLS"'/linuxdeploy-07333c6-x86_64.AppImage","'"$WORK"'/ld"),("'"$TOOLS"'/linuxdeploy-plugin-appimage.AppImage","'"$WORK"'/pi")]]'; \
+        python3 -c '\''import pathlib,struct,subprocess; [((lambda d,t,name: (subprocess.run(["rm","-rf",t],check=True), subprocess.run(["unsquashfs","-q","-o",str(next(i for i in range(len(d)-96) if d[i:i+4]==b"hsqs" and struct.unpack_from("<HH",d,i+28)==(4,0))),"-d",t,name],check=True)))(pathlib.Path(n).read_bytes(),t,n)) for n,t in [("'"$TOOLS"'/linuxdeploy-07333c6-x86_64.AppImage","'"$WORK"'/ld"),("'"$TOOLS"'/linuxdeploy-plugin-appimage.AppImage","'"$WORK"'/pi")]]'\''; \
         cp "$TOOLS/linuxdeploy-plugin-gtk.sh" "$WORK/ld/usr/bin/" 2>/dev/null || true; \
-        PATH="$WORK/ld/usr/bin:$WORK/pi/usr/bin:$PATH" NO_STRIP=true LINUXDEPLOY_OUTPUT_VERSION=2.0.0 OUTPUT=/out/Memoria_2.0.0_amd64.AppImage "$WORK/ld/usr/bin/linuxdeploy" --appdir "$APPDIR" --plugin gtk --output appimage) \
+        PATH="$WORK/ld/usr/bin:$WORK/pi/usr/bin:$PATH" NO_STRIP=true LINUXDEPLOY_OUTPUT_VERSION=2.0.0 OUTPUT=/out/Memoria_2.0.0_amd64.AppImage "$WORK/ld/usr/bin/linuxdeploy" --appdir "$APPDIR" --plugin gtk --output appimage' \
     && chmod +x /out/*.AppImage /out/memoria-linux-x86_64 \
     && ls -lh /out/
